@@ -34,15 +34,6 @@ namespace ControlInventario.Infrastructure.Repositories
                 .FirstOrDefaultAsync(usuario => usuario.Id == id);
         }
 
-        public Task<Usuario?> GetUsuarioByEmailAsync(string email)
-        {
-            var normalizado = email.Trim().ToLower();
-            return _inventarioContext.Usuarios
-                .Include(usuario => usuario.Rol)
-                .AsNoTracking()
-                .FirstOrDefaultAsync(usuario => usuario.Email.ToLower() == normalizado);
-        }
-
         public Task<Usuario?> GetByCredentialsAsync(string email)
         {
             var normalizado = email.Trim().ToLower();

@@ -337,11 +337,9 @@ internal sealed class UsuariosEnMemoria : IUsuarioRepository
     public Task<IEnumerable<Usuario>> GetAllUsuariosAsync() => throw new NotSupportedException();
     public Task<Usuario?> GetUsuarioByIdAsync(int id) =>
         Task.FromResult(Filas.FirstOrDefault(usuario => usuario.Id == id));
-    public Task<Usuario?> GetUsuarioByEmailAsync(string email) =>
+    public Task<Usuario?> GetByCredentialsAsync(string email) =>
         Task.FromResult(Filas.FirstOrDefault(usuario =>
             string.Equals(usuario.Email, email.Trim(), StringComparison.OrdinalIgnoreCase)));
-    public Task<Usuario?> GetByCredentialsAsync(string email) =>
-        GetUsuarioByEmailAsync(email);
     public Task InsertUsuario(Usuario usuario) => throw new NotSupportedException();
     public Task UpdateUsuario(Usuario usuario) => throw new NotSupportedException();
     public Task DeleteUsuario(Usuario usuario) => throw new NotSupportedException();
@@ -408,4 +406,13 @@ internal sealed class MovimientosEnMemoria(UnidadEnMemoria unidad) : IMovimiento
     public Task Add(MovimientoInventario entity) => throw new NotSupportedException();
     public void Update(MovimientoInventario entity) => throw new NotSupportedException();
     public Task Delete(int id) => throw new NotSupportedException();
+}
+
+internal sealed class RelojSesionDePrueba : TimeProvider
+{
+    private DateTimeOffset _ahora = DateTimeOffset.UtcNow;
+
+    public override DateTimeOffset GetUtcNow() => _ahora;
+
+    public void Avanzar(TimeSpan tiempo) => _ahora += tiempo;
 }

@@ -29,3 +29,10 @@ La documentación OpenAPI está disponible en entorno Development en `/openapi/v
 ## Verificaciones aisladas
 
 Desde la raíz, ejecute `dotnet run --project tests/ControlInventario.Cu02.Verificaciones/ControlInventario.Cu02.Verificaciones.csproj`. La suite inicia un servidor HTTP local con dobles y bloquea aperturas de conexiones a la base de datos para sus comprobaciones EF.
+
+## Sesiones
+
+- El contrato de `POST /api/Auth/login` se conserva. Use ese token para las rutas protegidas y envíelo también en `POST /api/Auth/logout`. Después del cierre descarte el token; descarte la sesión local y vuelva al login si la API responde 401.
+- `Jwt__InactivityMinutes` define minutos de inactividad. El valor predeterminado de **15 minutos** es una decisión técnica y se puede configurar con un entero positivo. Cada solicitud con un JWT y una cuenta válidos registra actividad. El plazo no amplía la expiración absoluta configurada por `Jwt__ExpirationMinutes`.
+- El servidor admite un minuto de tolerancia de reloj al validar el JWT. El cierre elimina la sesión y el token permanece inválido durante todo el intervalo de validación, incluida la tolerancia.
+- El registro de sesiones vive en memoria de la instancia. Los tokens previos a este cambio y los de una instancia reiniciada requieren iniciar sesión de nuevo. No se garantiza continuidad entre instancias. La confirmación de cierre y la limpieza en el navegador corresponden al cliente.

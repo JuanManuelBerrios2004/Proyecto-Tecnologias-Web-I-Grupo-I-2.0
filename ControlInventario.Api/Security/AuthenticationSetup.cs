@@ -8,7 +8,8 @@ using ControlInventario.Api.Filters;
 using ControlInventario.Core.CustomEntities;
 using ControlInventario.Core.Interfaces;
 using ControlInventario.Core.Security;
-using ControlInventario.Services.Interfaces;
+using ControlInventario.Services.Services;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace ControlInventario.Api.Security
 {
@@ -27,10 +28,10 @@ namespace ControlInventario.Api.Security
                 || Encoding.UTF8.GetByteCount(jwtSettings.Key) < 32
                 || string.IsNullOrWhiteSpace(jwtSettings.Issuer)
                 || string.IsNullOrWhiteSpace(jwtSettings.Audience)
-                || jwtSettings.ExpirationMinutes <= 0)
+                || jwtSettings.ExpirationMinutes <= 0 || jwtSettings.InactivityMinutes <= 0)
             {
                 throw new InvalidOperationException(
-                    "La configuración JWT debe incluir una clave de al menos 32 bytes, issuer, audience y expiración positiva.");
+                    "La configuración JWT debe incluir una clave de al menos 32 bytes, issuer, audience y plazos positivos de expiración e inactividad.");
             }
 
             services.Configure<JwtSettings>(
@@ -39,6 +40,9 @@ namespace ControlInventario.Api.Security
             {
                 options.Key = configuration["Jwt:Key"];
             });
+
+            services.TryAddSingleton<TimeProvider>(TimeProvider.System);
+            services.AddSingleton<SesionesJwt>();
 
             services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 .AddJwtBearer(options =>
@@ -56,7 +60,7 @@ namespace ControlInventario.Api.Security
                         ValidateAudience = true,
                         ValidAudience = jwtSettings.Audience,
                         ValidateLifetime = true,
-                        ClockSkew = TimeSpan.FromMinutes(1),
+                        ClockSkew = JwtSettings.ToleranciaReloj,
                         ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
                         NameClaimType = ClaimTypes.Name,
                         RoleClaimType = ClaimTypes.Role
@@ -100,15 +104,15 @@ namespace ControlInventario.Api.Security
                                     StringComparison.OrdinalIgnoreCase))
                             {
                                 context.Fail("Usuario o rol no autorizado.");
+                                return;
                             }
 
-                            var jti = context.Principal?
-                                .FindFirst(JwtRegisteredClaimNames.Jti)?.Value;
-                            if (!string.IsNullOrWhiteSpace(jti)
-                                && scope.ServiceProvider.GetRequiredService<IAuthService>()
-                                    .IsTokenRevoked(jti))
+                            var jti = context.Principal?.FindFirst(JwtRegisteredClaimNames.Jti)?.Value;
+                            if (string.IsNullOrWhiteSpace(jti)
+                                || !scope.ServiceProvider.GetRequiredService<SesionesJwt>()
+                                    .RegistrarActividad(jti, usuarioId))
                             {
-                                context.Fail("Token revocado.");
+                                context.Fail("Sesión revocada, inactiva o no registrada.");
                             }
                         },
                         OnChallenge = async context =>

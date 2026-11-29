@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Net;
 using ControlInventario.Core.DTOs;
 using ControlInventario.Core.Entities;
@@ -16,16 +15,18 @@ namespace ControlInventario.Services.Services
         private readonly ITokenService _tokenService;
         private readonly PasswordHasher<Usuario> _passwordHasher;
 
-        private static readonly ConcurrentDictionary<string, DateTime> RevokedTokens = new();
+        private readonly SesionesJwt _sesiones;
 
         public AuthService(
             IUnitOfWork unitOfWork,
             ITokenService tokenService,
-            PasswordHasher<Usuario> passwordHasher)
+            PasswordHasher<Usuario> passwordHasher,
+            SesionesJwt sesiones)
         {
             _unitOfWork = unitOfWork;
             _tokenService = tokenService;
             _passwordHasher = passwordHasher;
+            _sesiones = sesiones;
         }
 
         public async Task<AuthResponseDto> LoginAsync(LoginDto loginDto)
@@ -55,7 +56,8 @@ namespace ControlInventario.Services.Services
                     HttpStatusCode.Unauthorized);
             }
 
-            var (token, expiration) = _tokenService.Generar(usuario, rol);
+            var (token, expiration, jti) = _tokenService.Generar(usuario, rol);
+            _sesiones.Abrir(jti, usuario.Id, expiration);
             return new AuthResponseDto
             {
                 Token = token,
@@ -65,27 +67,10 @@ namespace ControlInventario.Services.Services
             };
         }
 
-        public Task LogoutAsync(string jti, DateTime expiration)
+        public Task LogoutAsync(string jti)
         {
-            if (!string.IsNullOrWhiteSpace(jti))
-            {
-                RevokedTokens[jti] = expiration;
-            }
-
-            var now = DateTime.UtcNow;
-            foreach (var item in RevokedTokens.Where(item => item.Value <= now).ToArray())
-            {
-                RevokedTokens.TryRemove(item.Key, out _);
-            }
-
+            _sesiones.Revocar(jti);
             return Task.CompletedTask;
-        }
-
-        public bool IsTokenRevoked(string jti)
-        {
-            return !string.IsNullOrWhiteSpace(jti)
-                && RevokedTokens.TryGetValue(jti, out var expiration)
-                && expiration > DateTime.UtcNow;
         }
 
         private bool VerifyPassword(Usuario usuario, string password, string storedHash)

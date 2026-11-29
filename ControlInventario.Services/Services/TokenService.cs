@@ -12,13 +12,15 @@ namespace ControlInventario.Services.Services
     public sealed class TokenService : ITokenService
     {
         private readonly JwtSettings _settings;
+        private readonly TimeProvider _reloj;
 
-        public TokenService(IOptions<JwtSettings> options)
+        public TokenService(IOptions<JwtSettings> options, TimeProvider reloj)
         {
             _settings = options.Value;
+            _reloj = reloj;
         }
 
-        public (string Token, DateTime ExpiraEn) Generar(Usuario usuario, string rol)
+        public (string Token, DateTime ExpiraEn, string Jti) Generar(Usuario usuario, string rol)
         {
             if (string.IsNullOrWhiteSpace(_settings.Key)
                 || Encoding.UTF8.GetByteCount(_settings.Key) < 32
@@ -29,13 +31,16 @@ namespace ControlInventario.Services.Services
                 throw new InvalidOperationException("La configuración JWT no está completa.");
             }
 
-            var expiraEn = DateTime.UtcNow.AddMinutes(_settings.ExpirationMinutes);
+            var ahora = _reloj.GetUtcNow();
+            var expiraEn = DateTimeOffset.FromUnixTimeSeconds(
+                ahora.AddMinutes(_settings.ExpirationMinutes).ToUnixTimeSeconds()).UtcDateTime;
+            var jti = Guid.NewGuid().ToString("N");
             var claims = new[]
             {
                 new Claim(ClaimTypes.NameIdentifier, usuario.Id.ToString()),
                 new Claim(ClaimTypes.Name, usuario.NombreCompleto),
                 new Claim(ClaimTypes.Role, rol),
-                new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
+                new Claim(JwtRegisteredClaimNames.Jti, jti),
                 new Claim(JwtRegisteredClaimNames.Sub, usuario.Email),
                 new Claim(JwtRegisteredClaimNames.Email, usuario.Email)
             };
@@ -48,11 +53,11 @@ namespace ControlInventario.Services.Services
                 issuer: _settings.Issuer,
                 audience: _settings.Audience,
                 claims: claims,
-                notBefore: DateTime.UtcNow,
+                notBefore: ahora.UtcDateTime,
                 expires: expiraEn,
                 signingCredentials: credenciales);
 
-            return (new JwtSecurityTokenHandler().WriteToken(token), expiraEn);
+            return (new JwtSecurityTokenHandler().WriteToken(token), expiraEn, jti);
         }
     }
 }

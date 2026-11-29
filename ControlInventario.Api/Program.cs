@@ -44,7 +44,6 @@ namespace ControlInventario.Api
             builder.Services.AddTransient<ICategoriaService, CategoriaService>();
             builder.Services.AddScoped<IAuthService, AuthService>();
             builder.Services.AddScoped<ITokenService, TokenService>();
-            builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
             builder.Services.AddScoped<PasswordHasher<Usuario>>();
             builder.Services.AddScoped<IMovimientoInventarioService, MovimientoInventarioService>();
             builder.Services.AddScoped<ISalidaMercaderiaService, SalidaMercaderiaService>();

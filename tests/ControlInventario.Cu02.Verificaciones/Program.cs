@@ -995,6 +995,8 @@ async Task EjecutarPruebasHttpAislado()
     builder.Services.AddSingleton<IHistorialProductoRepository>(unit.HistorialProductoRepository);
     builder.Services.AddScoped<IProductoService, ProductoService>();
     builder.Services.AddScoped<ICategoriaService, CategoriaService>();
+    builder.Services.AddScoped<IMovimientoInventarioService, MovimientoInventarioService>();
+    builder.Services.AddScoped<ISalidaMercaderiaService, SalidaMercaderiaService>();
     builder.Services.AddScoped<IAuthService, AuthService>();
     builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
     builder.Services.AddScoped<ITokenService, TokenService>();
@@ -1012,6 +1014,10 @@ async Task EjecutarPruebasHttpAislado()
     builder.Services.AddScoped<ActualizarCategoriaDtoValidator>();
     builder.Services.AddScoped<ConsultaStockQueryDtoValidator>();
     builder.Services.AddScoped<LoginDtoValidator>();
+    builder.Services.AddScoped<CrearMovimientoDtoValidator>();
+    builder.Services.AddScoped<RegistrarEntradaDtoValidator>();
+    builder.Services.AddScoped<RegistrarSalidaDtoValidator>();
+    builder.Services.AddScoped<HistorialMovimientoFiltroDtoValidator>();
 
     await using var app = builder.Build();
     app.UseMiddleware<ExceptionHandlingMiddleware>();
@@ -1291,6 +1297,168 @@ async Task EjecutarPruebasHttpAislado()
             Bearer(adminWrite, adminToken);
             using var adminWriteResponse = await client.SendAsync(adminWrite);
             Exigir(adminWriteResponse.StatusCode == HttpStatusCode.Created);
+        });
+
+        const string rutaEntrada = "/api/inventory/inbound";
+        const string rutaSalida = "/api/inventory/exit";
+        const string rutaMovimiento = "/api/MovimientoInventario";
+        const string rutaHistorial = rutaMovimiento + "/historial";
+
+        async Task<HttpResponseMessage> EnviarMovimiento(string ruta, object datos, string? token)
+        {
+            using var solicitud = new HttpRequestMessage(HttpMethod.Post, ruta)
+            {
+                Content = JsonContent.Create(datos)
+            };
+            if (token != null)
+                Bearer(solicitud, token);
+            return await client.SendAsync(solicitud);
+        }
+
+        async Task<HttpResponseMessage> ConsultarMovimiento(string ruta, string? token)
+        {
+            using var solicitud = new HttpRequestMessage(HttpMethod.Get, ruta);
+            if (token != null)
+                Bearer(solicitud, token);
+            return await client.SendAsync(solicitud);
+        }
+
+        await ProbarHttp("HTTP entradas, salidas y movimientos rechazan solicitudes sin sesión", async () =>
+        {
+            var datos = new { productoId = 44, usuarioId = admin.Id, cantidad = 1, tipoMovimiento = "SALIDA", motivo = "VENTA" };
+            foreach (var ruta in new[] { rutaEntrada, rutaSalida, rutaMovimiento })
+            {
+                using var respuesta = await EnviarMovimiento(ruta, datos, null);
+                Exigir(respuesta.StatusCode == HttpStatusCode.Unauthorized);
+            }
+            using var vista = await ConsultarMovimiento(rutaSalida + "/44", null);
+            Exigir(vista.StatusCode == HttpStatusCode.Unauthorized && unit.Movimientos.Filas.Count == 0);
+        });
+
+        await ProbarHttp("HTTP movimientos permiten ambos roles y atribuyen las tres escrituras al JWT", async () =>
+        {
+            var producto = Fila(id: 44, nombre: "Arroz");
+            producto.StockActual = 20;
+            unit.Productos.Filas.Add(producto);
+
+            using var vista = await ConsultarMovimiento(rutaSalida + "/44", empleadoToken);
+            Exigir(vista.StatusCode == HttpStatusCode.OK);
+
+            using var entrada = await EnviarMovimiento(rutaEntrada,
+                new { productoId = 44, usuarioId = admin.Id, cantidad = 3 }, empleadoToken);
+            Exigir(entrada.StatusCode == HttpStatusCode.OK);
+            using var jsonEntrada = JsonDocument.Parse(await entrada.Content.ReadAsStringAsync());
+            Exigir(jsonEntrada.RootElement.GetProperty("stockResultante").GetInt32() == 23);
+
+            using var salida = await EnviarMovimiento(rutaSalida,
+                new { productoId = 44, usuarioId = empleado.Id, cantidad = 4, motivo = "venta" }, adminToken);
+            Exigir(salida.StatusCode == HttpStatusCode.Created && salida.Headers.Location != null);
+            using var jsonSalida = JsonDocument.Parse(await salida.Content.ReadAsStringAsync());
+            Exigir(jsonSalida.RootElement.GetProperty("data").GetProperty("stockResultante").GetInt32() == 19);
+
+            using var generico = await EnviarMovimiento(rutaMovimiento,
+                new { productoId = 44, usuarioId = admin.Id, tipoMovimiento = "entrada", motivo = "compra_proveedor", cantidad = 2 },
+                empleadoToken);
+            Exigir(generico.StatusCode == HttpStatusCode.Created);
+            Exigir(unit.Movimientos.Filas.Select(m => m.UsuarioId).SequenceEqual(new[] { empleado.Id, admin.Id, empleado.Id }));
+            Exigir(producto.StockActual == 21);
+        });
+
+        await ProbarHttp("HTTP reglas de movimientos rechazan motivos, cantidades y observaciones inválidas", async () =>
+        {
+            foreach (var ruta in new[] { rutaEntrada, rutaSalida, rutaMovimiento })
+            {
+                using var cantidad = await EnviarMovimiento(ruta,
+                    new { productoId = 44, cantidad = 0, tipoMovimiento = "SALIDA", motivo = "VENTA" }, empleadoToken);
+                Exigir(cantidad.StatusCode == HttpStatusCode.BadRequest);
+                using var observacion = await EnviarMovimiento(ruta,
+                    new { productoId = 44, cantidad = 1, tipoMovimiento = "SALIDA", motivo = "VENTA",
+                        observacion = new string(' ', 256) }, empleadoToken);
+                Exigir(observacion.StatusCode == HttpStatusCode.BadRequest);
+            }
+
+            foreach (var (ruta, tipo, motivo) in new[]
+                { (rutaSalida, "SALIDA", "COMPRA_PROVEEDOR"), (rutaMovimiento, "SALIDA", "AJUSTE"),
+                    (rutaMovimiento, "ENTRADA", "VENTA") })
+            {
+                using var respuesta = await EnviarMovimiento(ruta,
+                    new { productoId = 44, cantidad = 1, tipoMovimiento = tipo, motivo }, empleadoToken);
+                Exigir(respuesta.StatusCode == HttpStatusCode.BadRequest);
+            }
+
+            foreach (var ruta in new[] { rutaSalida, rutaMovimiento })
+            {
+                using var respuesta = await EnviarMovimiento(ruta,
+                    new { productoId = 44, cantidad = 22, tipoMovimiento = "SALIDA", motivo = "VENTA" }, empleadoToken);
+                Exigir(respuesta.StatusCode == HttpStatusCode.Conflict);
+            }
+
+            var producto = unit.Productos.Filas.Single(p => p.Id == 44);
+            producto.Activo = false;
+            try
+            {
+                foreach (var ruta in new[] { rutaEntrada, rutaSalida, rutaMovimiento })
+                {
+                    using var inactivoRespuesta = await EnviarMovimiento(ruta,
+                        new { productoId = 44, cantidad = 1, tipoMovimiento = "SALIDA", motivo = "VENTA" }, empleadoToken);
+                    Exigir(inactivoRespuesta.StatusCode == HttpStatusCode.BadRequest);
+                    using var inexistente = await EnviarMovimiento(ruta,
+                        new { productoId = 999, cantidad = 1, tipoMovimiento = "SALIDA", motivo = "VENTA" }, empleadoToken);
+                    Exigir(inexistente.StatusCode == HttpStatusCode.NotFound);
+                }
+            }
+            finally
+            {
+                producto.Activo = true;
+            }
+            Exigir(unit.Movimientos.Filas.Count == 3 && producto.StockActual == 21);
+        });
+
+        await ProbarHttp("HTTP historial y detalle requieren administración y nunca inventan stock histórico", async () =>
+        {
+            var id = unit.Movimientos.Filas[0].Id;
+            foreach (var ruta in new[] { rutaHistorial, rutaMovimiento + "/" + id })
+            {
+                using var sinSesion = await ConsultarMovimiento(ruta, null);
+                using var empleadoRespuesta = await ConsultarMovimiento(ruta, empleadoToken);
+                using var administrador = await ConsultarMovimiento(ruta, adminToken);
+                Exigir(sinSesion.StatusCode == HttpStatusCode.Unauthorized);
+                Exigir(empleadoRespuesta.StatusCode == HttpStatusCode.Forbidden);
+                Exigir(administrador.StatusCode == HttpStatusCode.OK);
+                var cuerpo = await administrador.Content.ReadAsStringAsync();
+                Exigir(!cuerpo.Contains("stockResultante", StringComparison.OrdinalIgnoreCase));
+                Exigir(cuerpo.Contains("productoNombre") && cuerpo.Contains("usuarioNombre"));
+            }
+        });
+
+        await ProbarHttp("HTTP historial combina filtros UTC, desempata por ID y reporta resultado vacío", async () =>
+        {
+            var filas = unit.Movimientos.Filas;
+            filas[0].FechaRegistro = new DateTime(2026, 5, 3, 23, 59, 59, DateTimeKind.Utc);
+            filas[1].FechaRegistro = new DateTime(2026, 5, 4, 0, 0, 0, DateTimeKind.Utc);
+            filas[2].FechaRegistro = filas[0].FechaRegistro;
+
+            using var filtrado = await ConsultarMovimiento(
+                rutaHistorial + "?fechaDesde=2026-05-03&fechaHasta=2026-05-03&tipoMovimiento=entrada", adminToken);
+            Exigir(filtrado.StatusCode == HttpStatusCode.OK);
+            var datos = await filtrado.Content.ReadFromJsonAsync<ApiResponse<HistorialMovimientoRespuestaDto>>();
+            Exigir(datos!.Data.Datos.Select(m => m.Id).SequenceEqual(new[] { filas[2].Id, filas[0].Id }));
+            Exigir(datos.Data.Datos.All(m => m.FechaRegistro.Kind == DateTimeKind.Utc));
+
+            using var siguiente = await ConsultarMovimiento(rutaHistorial + "?fechaDesde=2026-05-04&tipoMovimiento=SALIDA", adminToken);
+            var datosSiguiente = await siguiente.Content.ReadFromJsonAsync<ApiResponse<HistorialMovimientoRespuestaDto>>();
+            Exigir(datosSiguiente!.Data.Datos.Single().Id == filas[1].Id);
+
+            using var vacio = await ConsultarMovimiento(rutaHistorial + "?fechaDesde=2026-05-05", adminToken);
+            var datosVacios = await vacio.Content.ReadFromJsonAsync<ApiResponse<HistorialMovimientoRespuestaDto>>();
+            Exigir(vacio.StatusCode == HttpStatusCode.OK && datosVacios!.Data.Datos.Count == 0 &&
+                datosVacios.Data.Mensaje == "No existen movimientos registrados para el periodo seleccionado");
+
+            foreach (var query in new[] { "fechaDesde=2026-05-04&fechaHasta=2026-05-03", "tipoMovimiento=OTRO", "fechaDesde=x" })
+            {
+                using var invalido = await ConsultarMovimiento(rutaHistorial + "?" + query, adminToken);
+                Exigir(invalido.StatusCode == HttpStatusCode.BadRequest);
+            }
         });
 
         await ProbarHttp("HTTP middleware devuelve 500 genérico sin detalle interno", async () =>

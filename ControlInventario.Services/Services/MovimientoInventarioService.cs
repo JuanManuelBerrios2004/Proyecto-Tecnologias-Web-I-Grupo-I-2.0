@@ -75,15 +75,34 @@ namespace ControlInventario.Services.Services
             return movimiento;
         }
 
-        public async Task<MovimientoInventarioDto> ObtenerPorIdAsync(int id)
+        public async Task<HistorialMovimientoDto> ObtenerPorIdAsync(int id)
         {
             if (id <= 0)
                 throw new BusinessException("El ID debe ser mayor que cero.");
 
-            var movimiento = await _unitOfWork.MovimientoInventarioRepository.GetMovimientoByIdAsync(id)
+            return await _unitOfWork.MovimientoInventarioRepository.GetMovimientoByIdAsync(id)
                 ?? throw new BusinessException("Movimiento no encontrado.", HttpStatusCode.NotFound);
+        }
 
-            return _mapper.Map<MovimientoInventarioDto>(movimiento);
+        public async Task<HistorialMovimientoRespuestaDto> ConsultarHistorialAsync(
+            HistorialMovimientoFiltroDto filtro, CancellationToken cancellationToken)
+        {
+            var desde = filtro.FechaDesde?.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            var hasta = filtro.FechaHasta is { } fechaHasta && fechaHasta < DateOnly.MaxValue
+                ? fechaHasta.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)
+                : (DateTime?)null;
+            var tipo = filtro.TipoMovimiento == null ? null : ReglasMovimiento.Normalizar(filtro.TipoMovimiento);
+
+            var movimientos = await _unitOfWork.MovimientoInventarioRepository.ConsultarHistorialAsync(
+                desde, hasta, tipo, cancellationToken);
+
+            return new HistorialMovimientoRespuestaDto
+            {
+                Datos = movimientos,
+                Mensaje = movimientos.Count == 0
+                    ? "No existen movimientos registrados para el periodo seleccionado"
+                    : null
+            };
         }
 
         private static BusinessException CrearRechazo(ResultadoRegistroMovimiento resultado, int cantidad)

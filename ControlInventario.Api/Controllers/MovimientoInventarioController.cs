@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using FluentValidation;
 using FluentValidation.Results;
+using ControlInventario.Api.Response;
 using ControlInventario.Api.Security;
 using ControlInventario.Core.DTOs;
 using ControlInventario.Core.Security;
@@ -16,15 +18,18 @@ namespace ControlInventario.Api.Controllers
         private readonly IMovimientoInventarioService _movimientoService;
         private readonly CrearMovimientoDtoValidator _crearValidator;
         private readonly RegistrarEntradaDtoValidator _entradaValidator;
+        private readonly HistorialMovimientoFiltroDtoValidator _historialValidator;
 
         public MovimientoInventarioController(
             IMovimientoInventarioService movimientoService,
             CrearMovimientoDtoValidator crearValidator,
-            RegistrarEntradaDtoValidator entradaValidator)
+            RegistrarEntradaDtoValidator entradaValidator,
+            HistorialMovimientoFiltroDtoValidator historialValidator)
         {
             _movimientoService = movimientoService;
             _crearValidator = crearValidator;
             _entradaValidator = entradaValidator;
+            _historialValidator = historialValidator;
         }
 
         [HttpPost("/api/inventory/inbound")]
@@ -65,6 +70,17 @@ namespace ControlInventario.Api.Controllers
             var resultado = await _movimientoService.RegistrarMovimientoAsync(movimientoDto, usuarioId);
 
             return CreatedAtAction(nameof(GetMovimientoById), new { id = resultado.Id }, resultado);
+        }
+
+        [HttpGet("historial")]
+        [Authorize(Policy = RoleNames.AdministradorPolicy)]
+        public async Task<IActionResult> GetHistorial(
+            [FromQuery] HistorialMovimientoFiltroDto filtro, CancellationToken cancellationToken)
+        {
+            await _historialValidator.ValidateAndThrowAsync(filtro, cancellationToken);
+            var resultado = await _movimientoService.ConsultarHistorialAsync(filtro, cancellationToken);
+
+            return Ok(new ApiResponse<HistorialMovimientoRespuestaDto>(resultado));
         }
 
         [HttpGet("{id:int}")]

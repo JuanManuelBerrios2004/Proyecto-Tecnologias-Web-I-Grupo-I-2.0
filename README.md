@@ -17,3 +17,15 @@ $env:Jwt__ExpirationMinutes = "60"
 No utilice la cuenta `root` ni publique contraseñas o claves.
 
 La documentación OpenAPI está disponible en entorno Development en `/openapi/v1.json`.
+
+## Movimientos e historial
+
+- Administrador y Empleado pueden registrar entradas, salidas y movimientos genéricos con `Authorization: Bearer <token>`. Las rutas de escritura existentes y sus respuestas de éxito siguen disponibles. El campo `usuarioId` de entrada se admite por compatibilidad y el responsable registrado se obtiene del JWT.
+- Una entrada usa `COMPRA_PROVEEDOR`. Una salida admite `VENTA` o `MERMA_DETERIORO`. Las observaciones admiten hasta 255 caracteres, incluidos los espacios.
+- El detalle `GET /api/MovimientoInventario/{id}` y el listado `GET /api/MovimientoInventario/historial` requieren el rol Administrador. Las confirmaciones de registro incluyen `stockResultante`. Las lecturas históricas omiten ese campo y devuelven producto y responsable.
+- El historial admite `fechaDesde`, `fechaHasta` (fechas `AAAA-MM-DD` en UTC) y `tipoMovimiento` (`ENTRADA` o `SALIDA`). Ambos días límite se incluyen completos. La consulta ordena por fecha y luego por ID descendente. Sin coincidencias, responde 200 con `data.datos` vacío y `data.mensaje` igual a «No existen movimientos registrados para el periodo seleccionado».
+- La escritura usa UTC y la prueba de integración del servidor MySQL debe confirmar que su sesión conserva esas fechas en UTC.
+
+## Verificaciones aisladas
+
+Desde la raíz, ejecute `dotnet run --project tests/ControlInventario.Cu02.Verificaciones/ControlInventario.Cu02.Verificaciones.csproj`. La suite inicia un servidor HTTP local con dobles y bloquea aperturas de conexiones a la base de datos para sus comprobaciones EF.

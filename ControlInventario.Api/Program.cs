@@ -58,6 +58,7 @@ namespace ControlInventario.Api
             builder.Services.AddScoped<CrearCategoriaDtoValidator>();
             builder.Services.AddScoped<ActualizarCategoriaDtoValidator>();
             builder.Services.AddScoped<CrearMovimientoDtoValidator>();
+            builder.Services.AddScoped<HistorialMovimientoFiltroDtoValidator>();
             builder.Services.AddScoped<RegistrarEntradaDtoValidator>();
             builder.Services.AddScoped<RegistrarSalidaDtoValidator>();
             builder.Services.AddScoped<LoginDtoValidator>();

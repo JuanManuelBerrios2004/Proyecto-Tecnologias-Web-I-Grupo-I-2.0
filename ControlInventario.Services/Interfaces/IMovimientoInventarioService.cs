@@ -13,7 +13,9 @@ namespace ControlInventario.Services.Interfaces
 
         Task<MovimientoInventario> RegistrarAsync(MovimientoInventario movimiento, int usuarioId);
 
-        Task<MovimientoInventarioDto> ObtenerPorIdAsync(
-            int id);
+        Task<HistorialMovimientoDto> ObtenerPorIdAsync(int id);
+
+        Task<HistorialMovimientoRespuestaDto> ConsultarHistorialAsync(
+            HistorialMovimientoFiltroDto filtro, CancellationToken cancellationToken);
     }
 }

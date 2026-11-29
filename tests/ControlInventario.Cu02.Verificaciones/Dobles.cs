@@ -17,6 +17,7 @@ internal sealed class UnidadEnMemoria : IUnitOfWork
         Productos = new ProductosEnMemoria(this);
         _categorias = new CategoriasEnMemoria(Productos);
         _historial = new HistorialEnMemoria(this);
+        Movimientos = new MovimientosEnMemoria(this);
     }
 
     public UsuariosEnMemoria Usuarios => _usuarios;
@@ -33,7 +34,8 @@ internal sealed class UnidadEnMemoria : IUnitOfWork
     public ICategoriaRepository CategoriaRepository => _categorias;
     public IUsuarioRepository UsuarioRepository => _usuarios;
     public IHistorialProductoRepository HistorialProductoRepository => _historial;
-    public IMovimientoInventarioRepository MovimientoInventarioRepository => throw new NotSupportedException();
+    public MovimientosEnMemoria Movimientos { get; }
+    public IMovimientoInventarioRepository MovimientoInventarioRepository => Movimientos;
 
     public void SaveChanges() => throw new NotSupportedException();
 
@@ -335,12 +337,82 @@ internal sealed class UsuariosEnMemoria : IUsuarioRepository
     public Task<IEnumerable<Usuario>> GetAllUsuariosAsync() => throw new NotSupportedException();
     public Task<Usuario?> GetUsuarioByIdAsync(int id) =>
         Task.FromResult(Filas.FirstOrDefault(usuario => usuario.Id == id));
-    public Task<Usuario?> GetUsuarioByEmailAsync(string email) =>
+    public Task<Usuario?> GetByCredentialsAsync(string email) =>
         Task.FromResult(Filas.FirstOrDefault(usuario =>
             string.Equals(usuario.Email, email.Trim(), StringComparison.OrdinalIgnoreCase)));
-    public Task<Usuario?> GetByCredentialsAsync(string email) =>
-        GetUsuarioByEmailAsync(email);
     public Task InsertUsuario(Usuario usuario) => throw new NotSupportedException();
     public Task UpdateUsuario(Usuario usuario) => throw new NotSupportedException();
     public Task DeleteUsuario(Usuario usuario) => throw new NotSupportedException();
+}
+
+internal sealed class MovimientosEnMemoria(UnidadEnMemoria unidad) : IMovimientoInventarioRepository
+{
+    public List<HistorialMovimientoDto> Filas { get; } = [];
+
+    public Task<ResultadoRegistroMovimiento> RegistrarMovimientoAsync(MovimientoInventario movimiento)
+    {
+        var producto = unidad.Productos.Filas.SingleOrDefault(p => p.Id == movimiento.ProductoId);
+        if (producto is null)
+            return Task.FromResult(ResultadoRegistroMovimiento.Rechazado(MotivoRechazoMovimiento.ProductoNoEncontrado));
+
+        if (!producto.Activo)
+            return Task.FromResult(ResultadoRegistroMovimiento.Rechazado(MotivoRechazoMovimiento.ProductoInactivo));
+
+        var usuario = unidad.Usuarios.Filas.SingleOrDefault(u => u.Id == movimiento.UsuarioId);
+        if (usuario is null)
+            return Task.FromResult(ResultadoRegistroMovimiento.Rechazado(MotivoRechazoMovimiento.UsuarioNoEncontrado));
+
+        var esSalida = movimiento.TipoMovimiento == "SALIDA";
+        if (esSalida && producto.StockActual < movimiento.Cantidad)
+            return Task.FromResult(ResultadoRegistroMovimiento.Rechazado(
+                MotivoRechazoMovimiento.StockInsuficiente, producto.StockActual));
+
+        producto.StockActual += esSalida ? -movimiento.Cantidad : movimiento.Cantidad;
+        movimiento.Id = Filas.Count == 0 ? 1 : Filas.Max(m => m.Id) + 1;
+        Filas.Add(new HistorialMovimientoDto
+        {
+            Id = movimiento.Id,
+            ProductoId = producto.Id,
+            ProductoNombre = producto.Nombre,
+            UsuarioId = usuario.Id,
+            UsuarioNombre = usuario.NombreCompleto,
+            Cantidad = movimiento.Cantidad,
+            TipoMovimiento = movimiento.TipoMovimiento,
+            Motivo = movimiento.Motivo,
+            Observaciones = movimiento.Observaciones,
+            FechaRegistro = movimiento.FechaRegistro
+        });
+        return Task.FromResult(ResultadoRegistroMovimiento.Exito(producto.StockActual));
+    }
+
+    public Task<HistorialMovimientoDto?> GetMovimientoByIdAsync(int id) =>
+        Task.FromResult(Filas.SingleOrDefault(m => m.Id == id));
+
+    public Task<IReadOnlyList<HistorialMovimientoDto>> ConsultarHistorialAsync(
+        DateTime? desdeUtc, DateTime? hastaExclusivaUtc, string? tipoMovimiento, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<HistorialMovimientoDto> registros = Filas
+            .Where(m => (!desdeUtc.HasValue || m.FechaRegistro >= desdeUtc)
+                && (!hastaExclusivaUtc.HasValue || m.FechaRegistro < hastaExclusivaUtc)
+                && (tipoMovimiento == null || m.TipoMovimiento == tipoMovimiento))
+            .OrderByDescending(m => m.FechaRegistro)
+            .ThenByDescending(m => m.Id)
+            .ToArray();
+        return Task.FromResult(registros);
+    }
+
+    public Task<IEnumerable<MovimientoInventario>> GetAll() => throw new NotSupportedException();
+    public Task<MovimientoInventario?> GetById(int id) => throw new NotSupportedException();
+    public Task Add(MovimientoInventario entity) => throw new NotSupportedException();
+    public void Update(MovimientoInventario entity) => throw new NotSupportedException();
+    public Task Delete(int id) => throw new NotSupportedException();
+}
+
+internal sealed class RelojSesionDePrueba : TimeProvider
+{
+    private DateTimeOffset _ahora = DateTimeOffset.UtcNow;
+
+    public override DateTimeOffset GetUtcNow() => _ahora;
+
+    public void Avanzar(TimeSpan tiempo) => _ahora += tiempo;
 }

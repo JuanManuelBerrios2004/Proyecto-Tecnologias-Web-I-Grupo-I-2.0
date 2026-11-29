@@ -9,6 +9,6 @@ namespace ControlInventario.Services.Interfaces
             int productoId);
 
         Task<MovimientoInventario> RegistrarSalidaAsync(
-            MovimientoInventario salida);
+            MovimientoInventario salida, int usuarioId);
     }
 }

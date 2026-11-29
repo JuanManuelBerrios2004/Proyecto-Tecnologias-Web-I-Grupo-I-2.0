@@ -6,14 +6,12 @@ namespace ControlInventario.Core.DTOs
     {
         public int ProductoId { get; set; }
 
+        // Compatibilidad con clientes existentes. La API obtiene el responsable del JWT.
         public int UsuarioId { get; set; }
 
         public string TipoMovimiento { get; set; } = null!;
 
-        /// <summary>
-        /// Motivo del movimiento. La columna `Motivo` es obligatoria y solo admite los
-        /// valores definidos en `MovimientoInventario.MotivosPermitidos`.
-        /// </summary>
+        /// <summary>Motivo permitido para el tipo de movimiento solicitado.</summary>
         public string Motivo { get; set; } = null!;
 
         public int Cantidad { get; set; }

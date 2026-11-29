@@ -1,5 +1,11 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using FluentValidation;
+using FluentValidation.Results;
+using ControlInventario.Api.Response;
+using ControlInventario.Api.Security;
 using ControlInventario.Core.DTOs;
+using ControlInventario.Core.Security;
 using ControlInventario.Services.Interfaces;
 using ControlInventario.Services.Validators;
 
@@ -7,147 +13,94 @@ namespace ControlInventario.Api.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    public class MovimientoInventarioController
-        : ControllerBase
+    public class MovimientoInventarioController : ControllerBase
     {
-        private readonly IMovimientoInventarioService
-            _movimientoService;
-
-        private readonly CrearMovimientoDtoValidator
-            _crearValidator;
-
-        private readonly RegistrarEntradaDtoValidator
-            _entradaValidator;
+        private readonly IMovimientoInventarioService _movimientoService;
+        private readonly CrearMovimientoDtoValidator _crearValidator;
+        private readonly RegistrarEntradaDtoValidator _entradaValidator;
+        private readonly HistorialMovimientoFiltroDtoValidator _historialValidator;
 
         public MovimientoInventarioController(
             IMovimientoInventarioService movimientoService,
             CrearMovimientoDtoValidator crearValidator,
-            RegistrarEntradaDtoValidator entradaValidator)
+            RegistrarEntradaDtoValidator entradaValidator,
+            HistorialMovimientoFiltroDtoValidator historialValidator)
         {
             _movimientoService = movimientoService;
             _crearValidator = crearValidator;
             _entradaValidator = entradaValidator;
+            _historialValidator = historialValidator;
         }
-        
-        /// <summary>
-        /// CU-03: Registrar entrada de mercadería.
-        /// </summary>
+
         [HttpPost("/api/inventory/inbound")]
-        public async Task<IActionResult> RegistrarEntrada(
-            [FromBody] RegistrarEntradaDto entradaDto)
+        [Authorize(Policy = RoleNames.ConsultaStockPolicy)]
+        public async Task<IActionResult> RegistrarEntrada([FromBody] RegistrarEntradaDto entradaDto)
         {
-            var validationResult =
-                await _entradaValidator
-                    .ValidateAsync(entradaDto);
+            var usuarioId = UsuarioAutenticado.ObtenerId(User);
+            var validacion = await _entradaValidator.ValidateAsync(entradaDto);
+            if (!validacion.IsValid)
+                return ResponderValidacionInvalida(validacion);
 
-            if (!validationResult.IsValid)
-            {
-                return BadRequest(new
-                {
-                    message = "Error de validación",
-
-                    errors =
-                        validationResult.Errors
-                            .Select(x => new
-                            {
-                                field =
-                                    x.PropertyName,
-
-                                error =
-                                    x.ErrorMessage
-                            })
-                });
-            }
-
-            var resultado =
-                await _movimientoService
-                    .RegistrarEntradaAsync(
-                        entradaDto);
+            var resultado = await _movimientoService.RegistrarEntradaAsync(entradaDto, usuarioId);
 
             return Ok(new
             {
-                message =
-                    "Entrada de mercadería registrada correctamente.",
-
-                movimientoId =
-                    resultado.Id,
-
-                productoId =
-                    resultado.ProductoId,
-
-                usuarioId =
-                    resultado.UsuarioId,
-
-                tipoMovimiento =
-                    resultado.TipoMovimiento,
-
-                motivo =
-                    resultado.Motivo,
-
-                cantidadIngresada =
-                    resultado.Cantidad,
-
-                stockResultante =
-                    resultado.StockResultante,
-
-                observaciones =
-                    resultado.Observaciones,
-
-                fechaRegistro =
-                    resultado.FechaRegistro
+                message = "Entrada de mercadería registrada correctamente.",
+                movimientoId = resultado.Id,
+                productoId = resultado.ProductoId,
+                usuarioId = resultado.UsuarioId,
+                tipoMovimiento = resultado.TipoMovimiento,
+                motivo = resultado.Motivo,
+                cantidadIngresada = resultado.Cantidad,
+                stockResultante = resultado.StockResultante,
+                observaciones = resultado.Observaciones,
+                fechaRegistro = resultado.FechaRegistro
             });
         }
 
         [HttpPost]
-        public async Task<IActionResult> RegistrarMovimiento(
-            [FromBody] CrearMovimientoDto movimientoDto)
+        [Authorize(Policy = RoleNames.ConsultaStockPolicy)]
+        public async Task<IActionResult> RegistrarMovimiento([FromBody] CrearMovimientoDto movimientoDto)
         {
-            var validationResult =
-                await _crearValidator
-                    .ValidateAsync(movimientoDto);
+            var usuarioId = UsuarioAutenticado.ObtenerId(User);
+            var validacion = await _crearValidator.ValidateAsync(movimientoDto);
+            if (!validacion.IsValid)
+                return ResponderValidacionInvalida(validacion);
 
-            if (!validationResult.IsValid)
-            {
-                return BadRequest(new
-                {
-                    message = "Error de validación",
+            var resultado = await _movimientoService.RegistrarMovimientoAsync(movimientoDto, usuarioId);
 
-                    errors =
-                        validationResult.Errors
-                            .Select(x => new
-                            {
-                                field =
-                                    x.PropertyName,
+            return CreatedAtAction(nameof(GetMovimientoById), new { id = resultado.Id }, resultado);
+        }
 
-                                error =
-                                    x.ErrorMessage
-                            })
-                });
-            }
+        [HttpGet("historial")]
+        [Authorize(Policy = RoleNames.AdministradorPolicy)]
+        public async Task<IActionResult> GetHistorial(
+            [FromQuery] HistorialMovimientoFiltroDto filtro, CancellationToken cancellationToken)
+        {
+            await _historialValidator.ValidateAndThrowAsync(filtro, cancellationToken);
+            var resultado = await _movimientoService.ConsultarHistorialAsync(filtro, cancellationToken);
 
-            var resultado =
-                await _movimientoService
-                    .RegistrarMovimientoAsync(
-                        movimientoDto);
-
-            return CreatedAtAction(
-                nameof(GetMovimientoById),
-                new
-                {
-                    id = resultado.Id
-                },
-                resultado);
+            return Ok(new ApiResponse<HistorialMovimientoRespuestaDto>(resultado));
         }
 
         [HttpGet("{id:int}")]
-        public async Task<IActionResult>
-            GetMovimientoById(int id)
+        [Authorize(Policy = RoleNames.AdministradorPolicy)]
+        public async Task<IActionResult> GetMovimientoById(int id)
         {
-            var movimiento =
-                await _movimientoService
-                    .ObtenerPorIdAsync(id);
+            return Ok(await _movimientoService.ObtenerPorIdAsync(id));
+        }
 
-            return Ok(movimiento);
+        private BadRequestObjectResult ResponderValidacionInvalida(ValidationResult validacion)
+        {
+            return BadRequest(new
+            {
+                message = "Error de validación",
+                errors = validacion.Errors.Select(error => new
+                {
+                    field = error.PropertyName,
+                    error = error.ErrorMessage
+                })
+            });
         }
     }
 }

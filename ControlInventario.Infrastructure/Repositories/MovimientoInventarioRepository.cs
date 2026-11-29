@@ -1,4 +1,6 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using ControlInventario.Core.DTOs;
 using ControlInventario.Core.Entities;
 using ControlInventario.Core.Interfaces;
 using ControlInventario.Infrastructure.Data;
@@ -15,33 +17,48 @@ namespace ControlInventario.Infrastructure.Repositories
         {
         }
 
-        public async Task<IEnumerable<MovimientoInventario>>
-            GetAllMovimientosAsync()
+        private static readonly Expression<Func<MovimientoInventario, HistorialMovimientoDto>> ProyeccionHistorial =
+            movimiento => new HistorialMovimientoDto
+            {
+                Id = movimiento.Id,
+                ProductoId = movimiento.ProductoId,
+                ProductoNombre = movimiento.Producto!.Nombre,
+                UsuarioId = movimiento.UsuarioId,
+                UsuarioNombre = movimiento.Usuario!.NombreCompleto,
+                TipoMovimiento = movimiento.TipoMovimiento,
+                Motivo = movimiento.Motivo,
+                Cantidad = movimiento.Cantidad,
+                Observaciones = movimiento.Observaciones,
+                FechaRegistro = DateTime.SpecifyKind(movimiento.FechaRegistro, DateTimeKind.Utc)
+            };
+
+        public Task<HistorialMovimientoDto?> GetMovimientoByIdAsync(int id)
         {
-            return await Context.MovimientosInventario
-                .AsNoTracking()
-                .OrderByDescending(x => x.FechaRegistro)
-                .ThenByDescending(x => x.Id)
-                .ToListAsync();
+            return Entity.AsNoTracking()
+                .Where(movimiento => movimiento.Id == id)
+                .Select(ProyeccionHistorial)
+                .SingleOrDefaultAsync();
         }
 
-        public async Task<MovimientoInventario?>
-            GetMovimientoByIdAsync(int id)
+        public async Task<IReadOnlyList<HistorialMovimientoDto>> ConsultarHistorialAsync(
+            DateTime? desdeUtc, DateTime? hastaExclusivaUtc, string? tipoMovimiento,
+            CancellationToken cancellationToken)
         {
-            return await Context.MovimientosInventario
-                .AsNoTracking()
-                .FirstOrDefaultAsync(x => x.Id == id);
-        }
+            var consulta = Entity.AsNoTracking();
 
-        public async Task<IEnumerable<MovimientoInventario>>
-            GetMovimientosByProductoAsync(int productoId)
-        {
-            return await Context.MovimientosInventario
-                .AsNoTracking()
-                .Where(x => x.ProductoId == productoId)
-                .OrderByDescending(x => x.FechaRegistro)
-                .ThenByDescending(x => x.Id)
-                .ToListAsync();
+            if (desdeUtc.HasValue)
+                consulta = consulta.Where(movimiento => movimiento.FechaRegistro >= desdeUtc.Value);
+
+            if (hastaExclusivaUtc.HasValue)
+                consulta = consulta.Where(movimiento => movimiento.FechaRegistro < hastaExclusivaUtc.Value);
+
+            if (tipoMovimiento != null)
+                consulta = consulta.Where(movimiento => movimiento.TipoMovimiento == tipoMovimiento);
+
+            return await consulta.OrderByDescending(movimiento => movimiento.FechaRegistro)
+                .ThenByDescending(movimiento => movimiento.Id)
+                .Select(ProyeccionHistorial)
+                .ToListAsync(cancellationToken);
         }
 
         public async Task<ResultadoRegistroMovimiento>

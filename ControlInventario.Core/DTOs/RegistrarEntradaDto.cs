@@ -8,6 +8,7 @@ namespace ControlInventario.Core.DTOs
     {
         public int ProductoId { get; set; }
 
+        // Compatibilidad con clientes existentes. La API obtiene el responsable del JWT.
         public int UsuarioId { get; set; }
 
         public int Cantidad { get; set; }

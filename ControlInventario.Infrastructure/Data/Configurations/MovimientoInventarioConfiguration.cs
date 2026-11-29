@@ -10,7 +10,8 @@ namespace ControlInventario.Infrastructure.Data.Configurations
         public void Configure(
             EntityTypeBuilder<MovimientoInventario> entity)
         {
-            entity.ToTable("movimientos_inventario");
+            entity.ToTable("movimientos_inventario", tabla =>
+                tabla.HasCheckConstraint("chk_cantidad_positiva", "cantidad > 0"));
 
             entity.HasKey(e => e.Id);
 

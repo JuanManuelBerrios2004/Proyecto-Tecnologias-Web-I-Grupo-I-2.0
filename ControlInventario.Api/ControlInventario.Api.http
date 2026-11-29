@@ -4,10 +4,10 @@
 
 POST {{ControlInventario_Api_HostAddress}}/api/inventory/inbound
 Content-Type: application/json
+Authorization: Bearer {{token}}
 
 {
   "productoId": 1,
-  "usuarioId": 1,
   "cantidad": 10,
   "observacion": "Compra recibida del proveedor"
 }
@@ -18,10 +18,10 @@ Content-Type: application/json
 
 POST {{ControlInventario_Api_HostAddress}}/api/inventory/inbound
 Content-Type: application/json
+Authorization: Bearer {{token}}
 
 {
   "productoId": 1,
-  "usuarioId": 1,
   "cantidad": 0,
   "observacion": "Prueba cantidad inválida"
 }

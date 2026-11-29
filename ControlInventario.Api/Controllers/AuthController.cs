@@ -38,15 +38,10 @@ namespace ControlInventario.Api.Controllers
         public async Task<IActionResult> Logout()
         {
             var jti = User.FindFirst(JwtRegisteredClaimNames.Jti)?.Value;
-            var expClaim = User.FindFirst(JwtRegisteredClaimNames.Exp)?.Value;
-            var expiration = long.TryParse(expClaim, out var expUnix)
-                ? DateTimeOffset.FromUnixTimeSeconds(expUnix).UtcDateTime
-                : DateTime.UtcNow.AddMinutes(60);
+            if (string.IsNullOrWhiteSpace(jti))
+                return Challenge();
 
-            if (!string.IsNullOrEmpty(jti))
-            {
-                await _authService.LogoutAsync(jti, expiration);
-            }
+            await _authService.LogoutAsync(jti);
 
             return Ok(new ApiResponse<string>("Sesión cerrada correctamente."));
         }

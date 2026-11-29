@@ -44,7 +44,6 @@ namespace ControlInventario.Api
             builder.Services.AddTransient<ICategoriaService, CategoriaService>();
             builder.Services.AddScoped<IAuthService, AuthService>();
             builder.Services.AddScoped<ITokenService, TokenService>();
-            builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
             builder.Services.AddScoped<PasswordHasher<Usuario>>();
             builder.Services.AddScoped<IMovimientoInventarioService, MovimientoInventarioService>();
             builder.Services.AddScoped<ISalidaMercaderiaService, SalidaMercaderiaService>();
@@ -58,6 +57,7 @@ namespace ControlInventario.Api
             builder.Services.AddScoped<CrearCategoriaDtoValidator>();
             builder.Services.AddScoped<ActualizarCategoriaDtoValidator>();
             builder.Services.AddScoped<CrearMovimientoDtoValidator>();
+            builder.Services.AddScoped<HistorialMovimientoFiltroDtoValidator>();
             builder.Services.AddScoped<RegistrarEntradaDtoValidator>();
             builder.Services.AddScoped<RegistrarSalidaDtoValidator>();
             builder.Services.AddScoped<LoginDtoValidator>();

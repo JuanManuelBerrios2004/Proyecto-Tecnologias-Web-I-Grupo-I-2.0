@@ -1,3 +1,4 @@
+using ControlInventario.Core.DTOs;
 using ControlInventario.Core.Entities;
 
 namespace ControlInventario.Core.Interfaces
@@ -58,14 +59,11 @@ namespace ControlInventario.Core.Interfaces
     public interface IMovimientoInventarioRepository
         : IBaseRepository<MovimientoInventario>
     {
-        Task<IEnumerable<MovimientoInventario>>
-            GetAllMovimientosAsync();
+        Task<HistorialMovimientoDto?> GetMovimientoByIdAsync(int id);
 
-        Task<MovimientoInventario?>
-            GetMovimientoByIdAsync(int id);
-
-        Task<IEnumerable<MovimientoInventario>>
-            GetMovimientosByProductoAsync(int productoId);
+        Task<IReadOnlyList<HistorialMovimientoDto>> ConsultarHistorialAsync(
+            DateTime? desdeUtc, DateTime? hastaExclusivaUtc, string? tipoMovimiento,
+            CancellationToken cancellationToken);
 
         Task<ResultadoRegistroMovimiento>
             RegistrarMovimientoAsync(

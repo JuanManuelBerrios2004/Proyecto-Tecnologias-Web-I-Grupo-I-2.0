@@ -27,6 +27,8 @@ namespace ControlInventario.Infrastructure.Data.Configurations
                 .HasMaxLength(100)
                 .IsRequired();
 
+            entity.HasIndex(e => e.Email).IsUnique().HasDatabaseName("email");
+
             entity.Property(e => e.Email)
                 .HasColumnName("email")
                 .HasMaxLength(100)

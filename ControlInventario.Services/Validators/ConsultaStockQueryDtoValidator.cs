@@ -14,15 +14,15 @@ namespace ControlInventario.Services.Validators
             RuleFor(x => x.CategoriaId)
                 .GreaterThan(0)
                 .When(x => x.CategoriaId.HasValue)
-                .WithMessage("El ID de categorÌa debe ser mayor que cero.");
+                .WithMessage("El ID de categor√≠a debe ser mayor que cero.");
 
             RuleFor(x => x.SoloActivos)
                 .NotEqual(false)
-                .WithMessage("La consulta de stock solo admite productos activos. Omita soloActivos o envÌe true.");
+                .WithMessage("La consulta de stock solo admite productos activos. Omita soloActivos o env√≠e true.");
 
             RuleFor(x => x.StockMinimo)
                 .Null()
-                .WithMessage("El par·metro stockMinimo no est· soportado en la consulta de stock.");
+                .WithMessage("El par√°metro stockMinimo no est√° soportado en la consulta de stock.");
         }
     }
 }

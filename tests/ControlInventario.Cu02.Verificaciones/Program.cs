@@ -74,7 +74,9 @@ registros.AddSingleton<IOptions<JwtSettings>>(Options.Create(new JwtSettings
     ExpirationMinutes = 30
 }));
 registros.AddScoped<ITokenService, TokenService>();
-registros.AddScoped<IAuthenticationService, AuthenticationService>();
+registros.AddSingleton<TimeProvider>(TimeProvider.System);
+registros.AddSingleton<SesionesJwt>();
+registros.AddScoped<IAuthService, AuthService>();
 using var proveedor = registros.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
 var total = 0;
 
@@ -374,32 +376,32 @@ await Probar("seguridad: login válido, usuario inactivo y credenciales inválid
     var usuario = u.Usuarios.Filas.Single();
     var hasher = sp.GetRequiredService<PasswordHasher<Usuario>>();
     usuario.PasswordHash = hasher.HashPassword(usuario, "Clave.Prueba.123");
-    var auth = sp.GetRequiredService<IAuthenticationService>();
+    var auth = sp.GetRequiredService<IAuthService>();
 
-    var respuesta = await auth.AutenticarAsync(new LoginDto
+    var respuesta = await auth.LoginAsync(new LoginDto
     {
         Email = "  ADMIN@PRUEBA.LOCAL ",
         Password = "Clave.Prueba.123"
     });
     Exigir(respuesta.Token.Length > 20 &&
-        respuesta.UsuarioId == 27 &&
+        respuesta.Usuario == usuario.NombreCompleto && respuesta.Expiration > DateTime.UtcNow &&
         respuesta.Rol == RoleNames.Administrador &&
         !respuesta.Token.Contains(usuario.PasswordHash));
 
     await Error(
-        () => auth.AutenticarAsync(new LoginDto { Email = "nadie@prueba.local", Password = "Clave.Prueba.123" }),
+        () => auth.LoginAsync(new LoginDto { Email = "nadie@prueba.local", Password = "Clave.Prueba.123" }),
         401,
-        "Credenciales inválidas.");
+        "Credenciales inválidas. Verifique su correo y contraseña.");
     await Error(
-        () => auth.AutenticarAsync(new LoginDto { Email = "admin@prueba.local", Password = "incorrecta" }),
+        () => auth.LoginAsync(new LoginDto { Email = "admin@prueba.local", Password = "incorrecta" }),
         401,
-        "Credenciales inválidas.");
+        "Credenciales inválidas. Verifique su correo y contraseña.");
 
     usuario.Activo = false;
     await Error(
-        () => auth.AutenticarAsync(new LoginDto { Email = "admin@prueba.local", Password = "Clave.Prueba.123" }),
+        () => auth.LoginAsync(new LoginDto { Email = "admin@prueba.local", Password = "Clave.Prueba.123" }),
         401,
-        "Credenciales inválidas.");
+        "Credenciales inválidas. Verifique su correo y contraseña.");
 },0,0);
 
 await Probar("seguridad: validación y rol desconocido", async (_,u,sp) =>
@@ -415,10 +417,10 @@ await Probar("seguridad: validación y rol desconocido", async (_,u,sp) =>
             .HashPassword(u.Usuarios.Filas.Single(), "Clave.Prueba.123");
 
     await Error(
-        () => sp.GetRequiredService<IAuthenticationService>().AutenticarAsync(
+        () => sp.GetRequiredService<IAuthService>().LoginAsync(
             new LoginDto { Email = "admin@prueba.local", Password = "Clave.Prueba.123" }),
         401,
-        "Credenciales inválidas.");
+        "Credenciales inválidas. Verifique su correo y contraseña.");
 },0,0);
 
 await Probar("seguridad: JWT válido contiene claims interpretables", (_,u,sp) =>
@@ -426,7 +428,7 @@ await Probar("seguridad: JWT válido contiene claims interpretables", (_,u,sp) =
     var usuario = u.Usuarios.Filas.Single();
     usuario.Rol = new Rol { Id = 1, Nombre = "Dueño" };
     var tokenService = sp.GetRequiredService<ITokenService>();
-    var (token, expiraEn) = tokenService.Generar(usuario, RoleNames.Administrador);
+    var (token, expiraEn, jti) = tokenService.Generar(usuario, RoleNames.Administrador);
     Exigir(expiraEn > DateTime.UtcNow);
 
     var handler = new JwtSecurityTokenHandler
@@ -450,6 +452,7 @@ await Probar("seguridad: JWT válido contiene claims interpretables", (_,u,sp) =
 
     Exigir(principal.FindAll(ClaimTypes.NameIdentifier).Single().Value == "27");
     Exigir(principal.FindAll(ClaimTypes.Role).Single().Value == RoleNames.Administrador);
+    Exigir(principal.FindAll(JwtRegisteredClaimNames.Jti).Single().Value == jti);
     return Task.CompletedTask;
 },0,0);
 
@@ -569,29 +572,20 @@ await Probar("seguridad: metadatos protegen CU-02, CU-05 y CU-06", (_,_,_) =>
     return Task.CompletedTask;
 },0,0);
 
-await Probar("seguridad: login no expone contraseña ni hash", (_,_,sp) =>
+await Probar("seguridad: login no expone contraseña ni hash", async (_,u,sp) =>
 {
-    var usuario = new Usuario
+    const string claveSintetica = "Clave.Prueba.123";
+    var usuario = u.Usuarios.Filas.Single();
+    usuario.PasswordHash = sp.GetRequiredService<PasswordHasher<Usuario>>().HashPassword(usuario, claveSintetica);
+    var respuesta = await sp.GetRequiredService<IAuthService>().LoginAsync(new LoginDto
     {
-        Id = 27,
-        NombreCompleto = "Usuario",
-        PasswordHash = "HASH-PRUEBA",
-        Rol = new Rol { Nombre = "Empleado" }
-    };
-    var hasher = sp.GetRequiredService<PasswordHasher<Usuario>>();
-    usuario.PasswordHash = hasher.HashPassword(usuario, "Clave.Prueba.123");
-    var json = JsonSerializer.Serialize(new LoginResponseDto
-    {
-        Token = "TOKEN-PRUEBA",
-        ExpiraEn = DateTime.UtcNow.AddMinutes(30),
-        UsuarioId = usuario.Id,
-        Nombre = usuario.NombreCompleto,
-        Rol = "Empleado"
+        Email = usuario.Email,
+        Password = claveSintetica
     });
+    var json = JsonSerializer.Serialize(respuesta);
     Exigir(!json.Contains("Password", StringComparison.OrdinalIgnoreCase));
-    Exigir(!json.Contains("HASH-PRUEBA", StringComparison.Ordinal));
-    Exigir(!json.Contains("Clave.Prueba", StringComparison.Ordinal));
-    return Task.CompletedTask;
+    Exigir(!json.Contains(usuario.PasswordHash, StringComparison.Ordinal));
+    Exigir(!json.Contains(claveSintetica, StringComparison.Ordinal));
 },0,0);
 
 await Probar("AutoMapper protege stock, fecha, estado y relaciones", (_,_,sp) =>
@@ -621,6 +615,10 @@ await Probar("metadatos EF, contexto único y cambio solo de campos editables", 
     Exigir(producto.GetTableName() == "productos" && historial.GetTableName() == "historial_productos");
     Exigir(producto.GetIndexes().Any(i => i.IsUnique && i.Properties.Single().Name == nameof(Producto.Nombre)));
     Exigir(producto.GetCheckConstraints().Select(x => x.Name).ToHashSet().SetEquals(["chk_precio_venta","chk_stock_positivo"]));
+    var usuario = model.FindEntityType(typeof(Usuario))!;
+    var movimiento = model.FindEntityType(typeof(MovimientoInventario))!;
+    Exigir(usuario.GetIndexes().Any(i => i.IsUnique && i.Properties.Single().Name == nameof(Usuario.Email)));
+    Exigir(movimiento.GetCheckConstraints().Any(c => c.Name == "chk_cantidad_positiva" && c.Sql == "cantidad > 0"));
     Exigir(producto.FindProperty(nameof(Producto.PrecioCompra))!.GetColumnType() == "decimal(10,2)");
     Exigir(producto.FindProperty(nameof(Producto.PrecioVenta))!.GetColumnType() == "decimal(10,2)");
     Exigir(historial.FindProperty(nameof(HistorialProducto.CampoModificado))!.GetMaxLength() == 50);
@@ -978,11 +976,15 @@ async Task EjecutarPruebasHttpAislado()
         EnvironmentName = Environments.Development
     });
     builder.WebHost.UseUrls("http://127.0.0.1:0");
+    builder.Configuration["Logging:LogLevel:Default"] = "Warning";
     builder.Configuration["Jwt:Key"] = key;
     builder.Configuration["Jwt:Issuer"] = issuer;
     builder.Configuration["Jwt:Audience"] = audience;
     builder.Configuration["Jwt:ExpirationMinutes"] = "30";
 
+    var reloj = new RelojSesionDePrueba();
+    builder.Configuration["Jwt:InactivityMinutes"] = "2";
+    builder.Services.AddSingleton<TimeProvider>(reloj);
     builder.Services.AddControlInventarioAuthentication(builder.Configuration);
     builder.Services.AddControllers()
         .AddApplicationPart(typeof(ProductoController).Assembly);
@@ -995,16 +997,10 @@ async Task EjecutarPruebasHttpAislado()
     builder.Services.AddSingleton<IHistorialProductoRepository>(unit.HistorialProductoRepository);
     builder.Services.AddScoped<IProductoService, ProductoService>();
     builder.Services.AddScoped<ICategoriaService, CategoriaService>();
+    builder.Services.AddScoped<IMovimientoInventarioService, MovimientoInventarioService>();
+    builder.Services.AddScoped<ISalidaMercaderiaService, SalidaMercaderiaService>();
     builder.Services.AddScoped<IAuthService, AuthService>();
-    builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
     builder.Services.AddScoped<ITokenService, TokenService>();
-    builder.Services.AddSingleton<IOptions<JwtSettings>>(Options.Create(new JwtSettings
-    {
-        Key = key,
-        Issuer = issuer,
-        Audience = audience,
-        ExpirationMinutes = 30
-    }));
     builder.Services.AddScoped<PasswordHasher<Usuario>>();
     builder.Services.AddScoped<CrearProductoDtoValidator>();
     builder.Services.AddScoped<ActualizarProductoDtoValidator>();
@@ -1012,6 +1008,10 @@ async Task EjecutarPruebasHttpAislado()
     builder.Services.AddScoped<ActualizarCategoriaDtoValidator>();
     builder.Services.AddScoped<ConsultaStockQueryDtoValidator>();
     builder.Services.AddScoped<LoginDtoValidator>();
+    builder.Services.AddScoped<CrearMovimientoDtoValidator>();
+    builder.Services.AddScoped<RegistrarEntradaDtoValidator>();
+    builder.Services.AddScoped<RegistrarSalidaDtoValidator>();
+    builder.Services.AddScoped<HistorialMovimientoFiltroDtoValidator>();
 
     await using var app = builder.Build();
     app.UseMiddleware<ExceptionHandlingMiddleware>();
@@ -1030,23 +1030,15 @@ async Task EjecutarPruebasHttpAislado()
         Exigir(!string.IsNullOrWhiteSpace(baseUrl), "El host HTTP aislado no recibió una dirección.");
         using var client = new HttpClient { BaseAddress = new Uri(baseUrl!) };
 
-        string Token(Usuario usuario, string? rol = null, DateTime? expires = null)
+        async Task<string> IniciarSesionParaPrueba(Usuario usuario, string claveSintetica)
         {
-            var claims = new[]
+            using var scope = app.Services.CreateScope();
+            var respuesta = await scope.ServiceProvider.GetRequiredService<IAuthService>().LoginAsync(new LoginDto
             {
-                new Claim(ClaimTypes.NameIdentifier, usuario.Id.ToString()),
-                new Claim(ClaimTypes.Name, usuario.NombreCompleto),
-                new Claim(ClaimTypes.Role, rol ?? RoleNames.Normalizar(usuario.Rol?.Nombre)!)
-            };
-            var token = new JwtSecurityToken(
-                issuer,
-                audience,
-                claims,
-                expires: expires ?? DateTime.UtcNow.AddMinutes(30),
-                signingCredentials: new SigningCredentials(
-                    new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)),
-                    SecurityAlgorithms.HmacSha256));
-            return new JwtSecurityTokenHandler { MapInboundClaims = false }.WriteToken(token);
+                Email = usuario.Email,
+                Password = claveSintetica
+            });
+            return respuesta.Token;
         }
 
         void Bearer(HttpRequestMessage request, string token)
@@ -1059,8 +1051,8 @@ async Task EjecutarPruebasHttpAislado()
         var empleado = unit.Usuarios.Filas.Single(u => u.Email == "empleado@test.local");
         var inactivo = unit.Usuarios.Filas.Single(u => u.Email == "inactivo@test.local");
         var desconocido = unit.Usuarios.Filas.Single(u => u.Email == "desconocido@test.local");
-        var adminToken = Token(admin);
-        var empleadoToken = Token(empleado);
+        var adminToken = await IniciarSesionParaPrueba(admin, "ClaveSintetica.Admin");
+        var empleadoToken = await IniciarSesionParaPrueba(empleado, "ClaveSintetica.Empleado");
 
         await ProbarHttp("HTTP login válido y respuesta sin secretos", async () =>
         {
@@ -1136,7 +1128,8 @@ async Task EjecutarPruebasHttpAislado()
                 audience,
                 [
                     new Claim(ClaimTypes.NameIdentifier, admin.Id.ToString()),
-                    new Claim(ClaimTypes.Role, RoleNames.Administrador)
+                    new Claim(ClaimTypes.Role, RoleNames.Administrador),
+                    new Claim(JwtRegisteredClaimNames.Jti, new JwtSecurityTokenHandler().ReadJwtToken(adminToken).Id)
                 ],
                 expires: DateTime.UtcNow.AddMinutes(30),
                 signingCredentials: new SigningCredentials(
@@ -1291,6 +1284,230 @@ async Task EjecutarPruebasHttpAislado()
             Bearer(adminWrite, adminToken);
             using var adminWriteResponse = await client.SendAsync(adminWrite);
             Exigir(adminWriteResponse.StatusCode == HttpStatusCode.Created);
+        });
+
+        const string rutaEntrada = "/api/inventory/inbound";
+        const string rutaSalida = "/api/inventory/exit";
+        const string rutaMovimiento = "/api/MovimientoInventario";
+        const string rutaHistorial = rutaMovimiento + "/historial";
+
+        async Task<HttpResponseMessage> EnviarMovimiento(string ruta, object datos, string? token)
+        {
+            using var solicitud = new HttpRequestMessage(HttpMethod.Post, ruta)
+            {
+                Content = JsonContent.Create(datos)
+            };
+            if (token != null)
+                Bearer(solicitud, token);
+            return await client.SendAsync(solicitud);
+        }
+
+        async Task<HttpResponseMessage> ConsultarMovimiento(string ruta, string? token)
+        {
+            using var solicitud = new HttpRequestMessage(HttpMethod.Get, ruta);
+            if (token != null)
+                Bearer(solicitud, token);
+            return await client.SendAsync(solicitud);
+        }
+
+        await ProbarHttp("HTTP entradas, salidas y movimientos rechazan solicitudes sin sesión", async () =>
+        {
+            var datos = new { productoId = 44, usuarioId = admin.Id, cantidad = 1, tipoMovimiento = "SALIDA", motivo = "VENTA" };
+            foreach (var ruta in new[] { rutaEntrada, rutaSalida, rutaMovimiento })
+            {
+                using var respuesta = await EnviarMovimiento(ruta, datos, null);
+                Exigir(respuesta.StatusCode == HttpStatusCode.Unauthorized);
+            }
+            using var vista = await ConsultarMovimiento(rutaSalida + "/44", null);
+            Exigir(vista.StatusCode == HttpStatusCode.Unauthorized && unit.Movimientos.Filas.Count == 0);
+        });
+
+        await ProbarHttp("HTTP movimientos permiten ambos roles y atribuyen las tres escrituras al JWT", async () =>
+        {
+            var producto = Fila(id: 44, nombre: "Arroz");
+            producto.StockActual = 20;
+            unit.Productos.Filas.Add(producto);
+
+            using var vista = await ConsultarMovimiento(rutaSalida + "/44", empleadoToken);
+            Exigir(vista.StatusCode == HttpStatusCode.OK);
+
+            using var entrada = await EnviarMovimiento(rutaEntrada,
+                new { productoId = 44, usuarioId = admin.Id, cantidad = 3 }, empleadoToken);
+            Exigir(entrada.StatusCode == HttpStatusCode.OK);
+            using var jsonEntrada = JsonDocument.Parse(await entrada.Content.ReadAsStringAsync());
+            Exigir(jsonEntrada.RootElement.GetProperty("stockResultante").GetInt32() == 23);
+
+            using var salida = await EnviarMovimiento(rutaSalida,
+                new { productoId = 44, usuarioId = empleado.Id, cantidad = 4, motivo = "venta" }, adminToken);
+            Exigir(salida.StatusCode == HttpStatusCode.Created && salida.Headers.Location != null);
+            using var jsonSalida = JsonDocument.Parse(await salida.Content.ReadAsStringAsync());
+            Exigir(jsonSalida.RootElement.GetProperty("data").GetProperty("stockResultante").GetInt32() == 19);
+
+            using var generico = await EnviarMovimiento(rutaMovimiento,
+                new { productoId = 44, usuarioId = admin.Id, tipoMovimiento = "entrada", motivo = "compra_proveedor", cantidad = 2 },
+                empleadoToken);
+            Exigir(generico.StatusCode == HttpStatusCode.Created);
+            Exigir(unit.Movimientos.Filas.Select(m => m.UsuarioId).SequenceEqual(new[] { empleado.Id, admin.Id, empleado.Id }));
+            Exigir(producto.StockActual == 21);
+        });
+
+        await ProbarHttp("HTTP reglas de movimientos rechazan motivos, cantidades y observaciones inválidas", async () =>
+        {
+            foreach (var ruta in new[] { rutaEntrada, rutaSalida, rutaMovimiento })
+            {
+                using var cantidad = await EnviarMovimiento(ruta,
+                    new { productoId = 44, cantidad = 0, tipoMovimiento = "SALIDA", motivo = "VENTA" }, empleadoToken);
+                Exigir(cantidad.StatusCode == HttpStatusCode.BadRequest);
+                using var observacion = await EnviarMovimiento(ruta,
+                    new { productoId = 44, cantidad = 1, tipoMovimiento = "SALIDA", motivo = "VENTA",
+                        observacion = new string(' ', 256) }, empleadoToken);
+                Exigir(observacion.StatusCode == HttpStatusCode.BadRequest);
+            }
+
+            foreach (var (ruta, tipo, motivo) in new[]
+                { (rutaSalida, "SALIDA", "COMPRA_PROVEEDOR"), (rutaMovimiento, "SALIDA", "AJUSTE"),
+                    (rutaMovimiento, "ENTRADA", "VENTA") })
+            {
+                using var respuesta = await EnviarMovimiento(ruta,
+                    new { productoId = 44, cantidad = 1, tipoMovimiento = tipo, motivo }, empleadoToken);
+                Exigir(respuesta.StatusCode == HttpStatusCode.BadRequest);
+            }
+
+            foreach (var ruta in new[] { rutaSalida, rutaMovimiento })
+            {
+                using var respuesta = await EnviarMovimiento(ruta,
+                    new { productoId = 44, cantidad = 22, tipoMovimiento = "SALIDA", motivo = "VENTA" }, empleadoToken);
+                Exigir(respuesta.StatusCode == HttpStatusCode.Conflict);
+            }
+
+            var producto = unit.Productos.Filas.Single(p => p.Id == 44);
+            producto.Activo = false;
+            try
+            {
+                foreach (var ruta in new[] { rutaEntrada, rutaSalida, rutaMovimiento })
+                {
+                    using var inactivoRespuesta = await EnviarMovimiento(ruta,
+                        new { productoId = 44, cantidad = 1, tipoMovimiento = "SALIDA", motivo = "VENTA" }, empleadoToken);
+                    Exigir(inactivoRespuesta.StatusCode == HttpStatusCode.BadRequest);
+                    using var inexistente = await EnviarMovimiento(ruta,
+                        new { productoId = 999, cantidad = 1, tipoMovimiento = "SALIDA", motivo = "VENTA" }, empleadoToken);
+                    Exigir(inexistente.StatusCode == HttpStatusCode.NotFound);
+                }
+            }
+            finally
+            {
+                producto.Activo = true;
+            }
+            Exigir(unit.Movimientos.Filas.Count == 3 && producto.StockActual == 21);
+        });
+
+        await ProbarHttp("HTTP historial y detalle requieren administración y nunca inventan stock histórico", async () =>
+        {
+            var id = unit.Movimientos.Filas[0].Id;
+            foreach (var ruta in new[] { rutaHistorial, rutaMovimiento + "/" + id })
+            {
+                using var sinSesion = await ConsultarMovimiento(ruta, null);
+                using var empleadoRespuesta = await ConsultarMovimiento(ruta, empleadoToken);
+                using var administrador = await ConsultarMovimiento(ruta, adminToken);
+                Exigir(sinSesion.StatusCode == HttpStatusCode.Unauthorized);
+                Exigir(empleadoRespuesta.StatusCode == HttpStatusCode.Forbidden);
+                Exigir(administrador.StatusCode == HttpStatusCode.OK);
+                var cuerpo = await administrador.Content.ReadAsStringAsync();
+                Exigir(!cuerpo.Contains("stockResultante", StringComparison.OrdinalIgnoreCase));
+                Exigir(cuerpo.Contains("productoNombre") && cuerpo.Contains("usuarioNombre"));
+            }
+        });
+
+        await ProbarHttp("HTTP historial combina filtros UTC, desempata por ID y reporta resultado vacío", async () =>
+        {
+            var filas = unit.Movimientos.Filas;
+            filas[0].FechaRegistro = new DateTime(2026, 5, 3, 23, 59, 59, DateTimeKind.Utc);
+            filas[1].FechaRegistro = new DateTime(2026, 5, 4, 0, 0, 0, DateTimeKind.Utc);
+            filas[2].FechaRegistro = filas[0].FechaRegistro;
+
+            using var filtrado = await ConsultarMovimiento(
+                rutaHistorial + "?fechaDesde=2026-05-03&fechaHasta=2026-05-03&tipoMovimiento=entrada", adminToken);
+            Exigir(filtrado.StatusCode == HttpStatusCode.OK);
+            var datos = await filtrado.Content.ReadFromJsonAsync<ApiResponse<HistorialMovimientoRespuestaDto>>();
+            Exigir(datos!.Data.Datos.Select(m => m.Id).SequenceEqual(new[] { filas[2].Id, filas[0].Id }));
+            Exigir(datos.Data.Datos.All(m => m.FechaRegistro.Kind == DateTimeKind.Utc));
+
+            using var siguiente = await ConsultarMovimiento(rutaHistorial + "?fechaDesde=2026-05-04&tipoMovimiento=SALIDA", adminToken);
+            var datosSiguiente = await siguiente.Content.ReadFromJsonAsync<ApiResponse<HistorialMovimientoRespuestaDto>>();
+            Exigir(datosSiguiente!.Data.Datos.Single().Id == filas[1].Id);
+
+            using var vacio = await ConsultarMovimiento(rutaHistorial + "?fechaDesde=2026-05-05", adminToken);
+            var datosVacios = await vacio.Content.ReadFromJsonAsync<ApiResponse<HistorialMovimientoRespuestaDto>>();
+            Exigir(vacio.StatusCode == HttpStatusCode.OK && datosVacios!.Data.Datos.Count == 0 &&
+                datosVacios.Data.Mensaje == "No existen movimientos registrados para el periodo seleccionado");
+
+            foreach (var query in new[] { "fechaDesde=2026-05-04&fechaHasta=2026-05-03", "tipoMovimiento=OTRO", "fechaDesde=x" })
+            {
+                using var invalido = await ConsultarMovimiento(rutaHistorial + "?" + query, adminToken);
+                Exigir(invalido.StatusCode == HttpStatusCode.BadRequest);
+            }
+        });
+
+        await ProbarHttp("HTTP logout invalida de inmediato solo la sesión que se cerró", async () =>
+        {
+            var token = await IniciarSesionParaPrueba(admin, "ClaveSintetica.Admin");
+            using var previo = await ConsultarMovimiento(rutaHistorial, token);
+            Exigir(previo.StatusCode == HttpStatusCode.OK);
+
+            using var logout = new HttpRequestMessage(HttpMethod.Post, "/api/Auth/logout");
+            Bearer(logout, token);
+            using var cierre = await client.SendAsync(logout);
+            Exigir(cierre.StatusCode == HttpStatusCode.OK);
+
+            using var revocado = await ConsultarMovimiento(rutaHistorial, token);
+            using var otraSesion = await ConsultarMovimiento(rutaHistorial, adminToken);
+            Exigir(revocado.StatusCode == HttpStatusCode.Unauthorized && otraSesion.StatusCode == HttpStatusCode.OK);
+        });
+
+        await ProbarHttp("HTTP la tolerancia JWT no reactiva una sesión revocada", async () =>
+        {
+            var jti = Guid.NewGuid().ToString("N");
+            var expiracion = DateTime.UtcNow.AddSeconds(-10);
+            var jwt = new JwtSecurityToken(issuer, audience,
+                [
+                    new Claim(ClaimTypes.NameIdentifier, admin.Id.ToString()),
+                    new Claim(ClaimTypes.Role, RoleNames.Administrador),
+                    new Claim(JwtRegisteredClaimNames.Jti, jti)
+                ],
+                expires: expiracion,
+                signingCredentials: new SigningCredentials(
+                    new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256));
+            app.Services.GetRequiredService<SesionesJwt>().Abrir(jti, admin.Id, expiracion);
+            var token = new JwtSecurityTokenHandler().WriteToken(jwt);
+
+            using var aunValido = await ConsultarMovimiento(rutaHistorial, token);
+            Exigir(aunValido.StatusCode == HttpStatusCode.OK);
+
+            using var logout = new HttpRequestMessage(HttpMethod.Post, "/api/Auth/logout");
+            Bearer(logout, token);
+            using var cierre = await client.SendAsync(logout);
+            Exigir(cierre.StatusCode == HttpStatusCode.OK);
+
+            using var revocado = await ConsultarMovimiento(rutaHistorial, token);
+            Exigir(revocado.StatusCode == HttpStatusCode.Unauthorized);
+        });
+
+        await ProbarHttp("HTTP la actividad renueva el plazo y el límite de inactividad invalida el JWT", async () =>
+        {
+            var token = await IniciarSesionParaPrueba(admin, "ClaveSintetica.Admin");
+            reloj.Avanzar(TimeSpan.FromSeconds(90));
+            using var primeraActividad = await ConsultarMovimiento(rutaHistorial, token);
+            Exigir(primeraActividad.StatusCode == HttpStatusCode.OK);
+
+            reloj.Avanzar(TimeSpan.FromSeconds(90));
+            using var actividadRenovada = await ConsultarMovimiento(rutaHistorial, token);
+            Exigir(actividadRenovada.StatusCode == HttpStatusCode.OK);
+
+            reloj.Avanzar(TimeSpan.FromMinutes(2));
+            using var inactivoRespuesta = await ConsultarMovimiento(rutaHistorial, token);
+            using var nuevoIntento = await ConsultarMovimiento(rutaHistorial, token);
+            Exigir(inactivoRespuesta.StatusCode == HttpStatusCode.Unauthorized
+                && nuevoIntento.StatusCode == HttpStatusCode.Unauthorized);
         });
 
         await ProbarHttp("HTTP middleware devuelve 500 genérico sin detalle interno", async () =>

@@ -3,10 +3,10 @@ using System;
 namespace ControlInventario.Core.DTOs
 {
     /// <summary>
-    /// Motivos válidos para una salida de mercadería (CU-04, paso 4).
+    /// Motivos vÃ¡lidos para una salida de mercaderÃ­a (CU-04, paso 4).
     /// Corresponden a los valores del ENUM `Motivo` de MySQL:
-    ///   «Venta»                    -> VENTA
-    ///   «Ajuste por Merma / Daño»  -> MERMA_DETERIORO
+    ///   Â«VentaÂ»                    -> VENTA
+    ///   Â«Ajuste por Merma / DaÃ±oÂ»  -> MERMA_DETERIORO
     /// </summary>
     public static class MotivosSalida
     {
@@ -17,14 +17,14 @@ namespace ControlInventario.Core.DTOs
     }
 
     /// <summary>
-    /// Datos de entrada para registrar una salida de mercadería (CU-04).
-    /// El tipo de movimiento no se envía: este caso de uso siempre registra una SALIDA.
+    /// Datos de entrada para registrar una salida de mercaderÃ­a (CU-04).
+    /// El tipo de movimiento no se envÃ­a: este caso de uso siempre registra una SALIDA.
     /// </summary>
     public class RegistrarSalidaDto
     {
         public int ProductoId { get; set; }
 
-        // TODO (CU-01): cuando exista el login con JWT, el usuario saldrá del token y no del body.
+        // Compatibilidad con clientes existentes. La API obtiene el responsable del JWT.
         public int UsuarioId { get; set; }
 
         /// <summary>Cantidad de unidades a retirar.</summary>
@@ -37,7 +37,7 @@ namespace ControlInventario.Core.DTOs
     }
 
     /// <summary>
-    /// Datos que se muestran al seleccionar un producto en «Salida de Mercadería» (CU-04, paso 3):
+    /// Datos que se muestran al seleccionar un producto en Â«Salida de MercaderÃ­aÂ» (CU-04, paso 3):
     /// stock disponible actual y precio de venta sugerido.
     /// </summary>
     public class ProductoSalidaInfoDto

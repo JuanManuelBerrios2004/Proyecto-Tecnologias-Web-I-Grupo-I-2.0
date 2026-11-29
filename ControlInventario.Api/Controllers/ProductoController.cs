@@ -1,11 +1,9 @@
-using System.Globalization;
-using System.Net;
-using System.Security.Claims;
 using AutoMapper;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ControlInventario.Api.Response;
+using ControlInventario.Api.Security;
 using ControlInventario.Core.DTOs;
 using ControlInventario.Core.Entities;
 using ControlInventario.Core.Exceptions;
@@ -97,7 +95,7 @@ namespace ControlInventario.Api.Controllers
         [Authorize(Policy = RoleNames.AdministradorPolicy)]
         public async Task<IActionResult> UpdateProducto(int id, [FromBody] ActualizarProductoDto productoDto)
         {
-            var usuarioId = ObtenerUsuarioIdAutenticado();
+            var usuarioId = UsuarioAutenticado.ObtenerId(User);
             ValidarId(id);
             await _actualizarValidator.ValidateAndThrowAsync(productoDto);
             var cambios = _mapper.Map<Producto>(productoDto);
@@ -112,31 +110,10 @@ namespace ControlInventario.Api.Controllers
         [Authorize(Policy = RoleNames.AdministradorPolicy)]
         public async Task<IActionResult> DeleteProducto(int id)
         {
-            var usuarioId = ObtenerUsuarioIdAutenticado();
+            var usuarioId = UsuarioAutenticado.ObtenerId(User);
             ValidarId(id);
             await _productoService.DesactivarProductoAsync(id, usuarioId);
             return NoContent();
-        }
-
-        private int ObtenerUsuarioIdAutenticado()
-        {
-            var identificadores = User?.Identities
-                .Where(identity => identity.IsAuthenticated)
-                .SelectMany(identity => identity.FindAll(ClaimTypes.NameIdentifier))
-                .Select(claim => claim.Value)
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
-
-            if (identificadores is not { Length: 1 }
-                || !int.TryParse(identificadores[0], NumberStyles.None, CultureInfo.InvariantCulture, out var id)
-                || id <= 0)
-            {
-                throw new BusinessException(
-                    "Se requiere una identidad de usuario autenticada válida.",
-                    HttpStatusCode.Unauthorized);
-            }
-
-            return id;
         }
 
         private static void ValidarId(int id)

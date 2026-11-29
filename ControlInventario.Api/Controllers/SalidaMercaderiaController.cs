@@ -1,7 +1,10 @@
 using AutoMapper;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using ControlInventario.Api.Response;
+using ControlInventario.Api.Security;
+using ControlInventario.Core.Security;
 using ControlInventario.Core.DTOs;
 using ControlInventario.Core.Entities;
 using ControlInventario.Services.Interfaces;
@@ -11,6 +14,7 @@ namespace ControlInventario.Api.Controllers
 {
     [Route("api/inventory")]
     [ApiController]
+    [Authorize(Policy = RoleNames.ConsultaStockPolicy)]
     public class SalidaMercaderiaController : ControllerBase
     {
         private readonly ISalidaMercaderiaService _salidaService;
@@ -27,7 +31,6 @@ namespace ControlInventario.Api.Controllers
             _validator = validator;
         }
 
-        // TODO (CU-01): agregar [Authorize] cuando exista el login con JWT.
         [HttpGet("exit/{productoId:int}")]
         public async Task<IActionResult> GetProductoParaSalida(int productoId)
         {
@@ -38,20 +41,20 @@ namespace ControlInventario.Api.Controllers
             return Ok(response);
         }
 
-        // TODO (CU-01): agregar [Authorize] y tomar UsuarioId del token en lugar del body.
         [HttpPost("exit")]
         public async Task<IActionResult> RegistrarSalida([FromBody] RegistrarSalidaDto salidaDto)
         {
-            // Si no es válido lanza ValidationException -> el middleware responde 400.
+            var usuarioId = UsuarioAutenticado.ObtenerId(User);
             await _validator.ValidateAndThrowAsync(salidaDto);
 
             var salida = _mapper.Map<MovimientoInventario>(salidaDto);
-            var registrada = await _salidaService.RegistrarSalidaAsync(salida);
+            var registrada = await _salidaService.RegistrarSalidaAsync(salida, usuarioId);
 
             var resultDto = _mapper.Map<MovimientoInventarioDto>(registrada);
 
             var response = new ApiResponse<MovimientoInventarioDto>(resultDto);
-            return Created($"api/MovimientoInventario/{registrada.Id}", response);
+            return CreatedAtAction(nameof(MovimientoInventarioController.GetMovimientoById),
+                "MovimientoInventario", new { id = registrada.Id }, response);
         }
     }
 }

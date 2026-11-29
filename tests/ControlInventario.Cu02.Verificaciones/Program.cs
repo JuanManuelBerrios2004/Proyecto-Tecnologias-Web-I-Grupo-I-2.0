@@ -615,6 +615,10 @@ await Probar("metadatos EF, contexto único y cambio solo de campos editables", 
     Exigir(producto.GetTableName() == "productos" && historial.GetTableName() == "historial_productos");
     Exigir(producto.GetIndexes().Any(i => i.IsUnique && i.Properties.Single().Name == nameof(Producto.Nombre)));
     Exigir(producto.GetCheckConstraints().Select(x => x.Name).ToHashSet().SetEquals(["chk_precio_venta","chk_stock_positivo"]));
+    var usuario = model.FindEntityType(typeof(Usuario))!;
+    var movimiento = model.FindEntityType(typeof(MovimientoInventario))!;
+    Exigir(usuario.GetIndexes().Any(i => i.IsUnique && i.Properties.Single().Name == nameof(Usuario.Email)));
+    Exigir(movimiento.GetCheckConstraints().Any(c => c.Name == "chk_cantidad_positiva" && c.Sql == "cantidad > 0"));
     Exigir(producto.FindProperty(nameof(Producto.PrecioCompra))!.GetColumnType() == "decimal(10,2)");
     Exigir(producto.FindProperty(nameof(Producto.PrecioVenta))!.GetColumnType() == "decimal(10,2)");
     Exigir(historial.FindProperty(nameof(HistorialProducto.CampoModificado))!.GetMaxLength() == 50);

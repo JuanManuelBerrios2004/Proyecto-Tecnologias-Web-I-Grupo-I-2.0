@@ -8,7 +8,11 @@ namespace ControlInventario.Infrastructure.Mappings
     {
         public UsuarioProfile()
         {
-            CreateMap<Usuario, UsuarioDto>().ReverseMap();
+            CreateMap<Usuario, UsuarioDto>()
+                .ForMember(dto => dto.Nombre, opt => opt.MapFrom(usuario => usuario.NombreCompleto))
+                .ForMember(dto => dto.FechaCreacion, opt => opt.MapFrom(usuario => usuario.CreadoEn))
+                .ReverseMap()
+                .ForMember(usuario => usuario.CreadoEn, opt => opt.Ignore());
         }
     }
 }

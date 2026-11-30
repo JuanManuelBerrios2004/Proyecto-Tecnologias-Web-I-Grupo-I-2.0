@@ -25,8 +25,10 @@ namespace ControlInventario.Api
                 throw new InvalidOperationException("No se configuro ConnectionMySql.");
             }
 
+            var sesionUtc = new MySqlSesionUtcInterceptor();
             builder.Services.AddDbContext<InventarioContext>(options =>
-                options.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString)));
+                options.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString))
+                    .AddInterceptors(sesionUtc));
 
             builder.Services.AddControlInventarioAuthentication(builder.Configuration);
             builder.Services.AddScoped(typeof(IBaseRepository<>), typeof(BaseRepository<>));

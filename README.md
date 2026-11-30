@@ -26,10 +26,6 @@ La documentación OpenAPI está disponible en entorno Development en `/openapi/v
 - El historial admite `fechaDesde`, `fechaHasta` (fechas `AAAA-MM-DD` en UTC) y `tipoMovimiento` (`ENTRADA` o `SALIDA`). Ambos días límite se incluyen completos. La consulta ordena por fecha y luego por ID descendente. Sin coincidencias, responde 200 con `data.datos` vacío y `data.mensaje` igual a «No existen movimientos registrados para el periodo seleccionado».
 - La escritura usa UTC y la prueba de integración del servidor MySQL debe confirmar que su sesión conserva esas fechas en UTC.
 
-## Verificaciones aisladas
-
-Desde la raíz, ejecute `dotnet run --project tests/ControlInventario.Cu02.Verificaciones/ControlInventario.Cu02.Verificaciones.csproj`. La suite inicia un servidor HTTP local con dobles y bloquea aperturas de conexiones a la base de datos para sus comprobaciones EF.
-
 ## Sesiones
 
 - El contrato de `POST /api/Auth/login` se conserva. Use ese token para las rutas protegidas y envíelo también en `POST /api/Auth/logout`. Después del cierre descarte el token; descarte la sesión local y vuelva al login si la API responde 401.

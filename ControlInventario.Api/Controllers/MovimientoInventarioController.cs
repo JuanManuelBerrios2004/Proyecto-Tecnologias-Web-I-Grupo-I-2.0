@@ -34,6 +34,7 @@ namespace ControlInventario.Api.Controllers
 
         [HttpPost("/api/inventory/inbound")]
         [Authorize(Policy = RoleNames.ConsultaStockPolicy)]
+        [ProducesResponseType<RegistrarEntradaRespuestaDto>(StatusCodes.Status200OK)]
         public async Task<IActionResult> RegistrarEntrada([FromBody] RegistrarEntradaDto entradaDto)
         {
             var usuarioId = UsuarioAutenticado.ObtenerId(User);
@@ -43,23 +44,22 @@ namespace ControlInventario.Api.Controllers
 
             var resultado = await _movimientoService.RegistrarEntradaAsync(entradaDto, usuarioId);
 
-            return Ok(new
-            {
-                message = "Entrada de mercadería registrada correctamente.",
-                movimientoId = resultado.Id,
-                productoId = resultado.ProductoId,
-                usuarioId = resultado.UsuarioId,
-                tipoMovimiento = resultado.TipoMovimiento,
-                motivo = resultado.Motivo,
-                cantidadIngresada = resultado.Cantidad,
-                stockResultante = resultado.StockResultante,
-                observaciones = resultado.Observaciones,
-                fechaRegistro = resultado.FechaRegistro
-            });
+            return Ok(new RegistrarEntradaRespuestaDto(
+                "Entrada de mercadería registrada correctamente.",
+                resultado.Id,
+                resultado.ProductoId,
+                resultado.UsuarioId,
+                resultado.TipoMovimiento,
+                resultado.Motivo,
+                resultado.Cantidad,
+                resultado.StockResultante,
+                resultado.Observaciones,
+                resultado.FechaRegistro));
         }
 
         [HttpPost]
         [Authorize(Policy = RoleNames.ConsultaStockPolicy)]
+        [ProducesResponseType<MovimientoInventarioDto>(StatusCodes.Status201Created)]
         public async Task<IActionResult> RegistrarMovimiento([FromBody] CrearMovimientoDto movimientoDto)
         {
             var usuarioId = UsuarioAutenticado.ObtenerId(User);
@@ -74,6 +74,7 @@ namespace ControlInventario.Api.Controllers
 
         [HttpGet("historial")]
         [Authorize(Policy = RoleNames.AdministradorPolicy)]
+        [ProducesResponseType<ApiResponse<HistorialMovimientoRespuestaDto>>(StatusCodes.Status200OK)]
         public async Task<IActionResult> GetHistorial(
             [FromQuery] HistorialMovimientoFiltroDto filtro, CancellationToken cancellationToken)
         {
@@ -85,6 +86,7 @@ namespace ControlInventario.Api.Controllers
 
         [HttpGet("{id:int}")]
         [Authorize(Policy = RoleNames.AdministradorPolicy)]
+        [ProducesResponseType<HistorialMovimientoDto>(StatusCodes.Status200OK)]
         public async Task<IActionResult> GetMovimientoById(int id)
         {
             return Ok(await _movimientoService.ObtenerPorIdAsync(id));

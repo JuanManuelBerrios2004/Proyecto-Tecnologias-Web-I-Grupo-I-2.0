@@ -15,4 +15,16 @@ namespace ControlInventario.Core.DTOs
 
         public string? Observacion { get; set; }
     }
+
+    public record RegistrarEntradaRespuestaDto(
+        string Message,
+        int MovimientoId,
+        int ProductoId,
+        int UsuarioId,
+        string TipoMovimiento,
+        string Motivo,
+        int CantidadIngresada,
+        int StockResultante,
+        string? Observaciones,
+        DateTime FechaRegistro);
 }

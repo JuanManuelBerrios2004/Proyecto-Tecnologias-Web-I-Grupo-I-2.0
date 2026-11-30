@@ -39,6 +39,7 @@ namespace ControlInventario.Api.Controllers
 
         [HttpGet]
         [Authorize(Policy = RoleNames.AdministradorPolicy)]
+        [ProducesResponseType<ApiResponse<IEnumerable<ProductoDto>>>(StatusCodes.Status200OK)]
         public async Task<IActionResult> GetProductos(
             [FromQuery] string? nombre,
             [FromQuery] int? categoriaId,
@@ -51,6 +52,7 @@ namespace ControlInventario.Api.Controllers
 
         [HttpGet("{id:int}")]
         [Authorize(Policy = RoleNames.AdministradorPolicy)]
+        [ProducesResponseType<ApiResponse<ProductoDto>>(StatusCodes.Status200OK)]
         public async Task<IActionResult> GetProductoById(int id)
         {
             ValidarId(id);
@@ -60,6 +62,7 @@ namespace ControlInventario.Api.Controllers
 
         [HttpGet("stock")]
         [Authorize(Policy = RoleNames.ConsultaStockPolicy)]
+        [ProducesResponseType<ApiResponse<ConsultaStockResponseDto>>(StatusCodes.Status200OK)]
         public async Task<IActionResult> GetStockProductos([FromQuery] ConsultaStockQueryDto query)
         {
             var validationResult = await _stockValidator.ValidateAsync(query);
@@ -82,6 +85,7 @@ namespace ControlInventario.Api.Controllers
 
         [HttpPost]
         [Authorize(Policy = RoleNames.AdministradorPolicy)]
+        [ProducesResponseType<ApiResponse<ProductoDto>>(StatusCodes.Status201Created)]
         public async Task<IActionResult> InsertProducto([FromBody] CrearProductoDto productoDto)
         {
             await _crearValidator.ValidateAndThrowAsync(productoDto);
@@ -93,6 +97,7 @@ namespace ControlInventario.Api.Controllers
 
         [HttpPut("{id:int}")]
         [Authorize(Policy = RoleNames.AdministradorPolicy)]
+        [ProducesResponseType<ApiResponse<ProductoDto>>(StatusCodes.Status200OK)]
         public async Task<IActionResult> UpdateProducto(int id, [FromBody] ActualizarProductoDto productoDto)
         {
             var usuarioId = UsuarioAutenticado.ObtenerId(User);
@@ -108,6 +113,7 @@ namespace ControlInventario.Api.Controllers
 
         [HttpDelete("{id:int}")]
         [Authorize(Policy = RoleNames.AdministradorPolicy)]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
         public async Task<IActionResult> DeleteProducto(int id)
         {
             var usuarioId = UsuarioAutenticado.ObtenerId(User);

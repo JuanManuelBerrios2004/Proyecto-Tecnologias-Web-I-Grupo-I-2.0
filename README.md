@@ -22,6 +22,8 @@ Ejecute [01_estructura.sql](database/01_estructura.sql) en una instalación MySQ
 
 ## Documentación de la API
 
+[API pública](https://controlinventario-api-gdc5c3bpazfagvfy.chilecentral-01.azurewebsites.net) · [Swagger UI](https://controlinventario-api-gdc5c3bpazfagvfy.chilecentral-01.azurewebsites.net/swagger/index.html) · [OpenAPI JSON](https://controlinventario-api-gdc5c3bpazfagvfy.chilecentral-01.azurewebsites.net/openapi/v1.json)
+
 En Development, la especificación está en `/openapi/v1.json` y la interfaz Swagger UI en `/swagger/index.html`.
 En Production, ambas rutas se habilitan solo al establecer `OpenApi__Enabled=true` en la configuración externa del entorno.
 
@@ -30,7 +32,7 @@ sin el prefijo `Bearer`. Swagger UI agrega el encabezado de autorización. La AP
 
 ## Postman
 
-Importe la [colección](postman/ControlInventario.postman_collection.json) y los entornos de [Desarrollo](postman/Desarrollo.postman_environment.json) y [Producción](postman/Produccion.postman_environment.json). Seleccione el entorno e introduzca los valores locales de las contraseñas de demostración. En Desarrollo use el perfil `https` en `https://localhost:7247`. En Producción complete `base_url` cuando exista la URL pública.
+Importe la [colección](postman/ControlInventario.postman_collection.json) y los entornos de [Desarrollo](postman/Desarrollo.postman_environment.json) y [Producción](postman/Produccion.postman_environment.json). Seleccione el entorno e introduzca los valores locales de las contraseñas de demostración. En Desarrollo use el perfil `https` en `https://localhost:7247`. El entorno Producción ya apunta a la [API publicada](https://controlinventario-api-gdc5c3bpazfagvfy.chilecentral-01.azurewebsites.net).
 
 Empiece con el login de Administrador y cree el producto temporal. Inicie sesión como Empleado para registrar entrada, salida y consultar stock. Vuelva a Administrador para historial y baja lógica, y finalice con logout. [Secuencia completa por CU](postman/README.md#secuencia-de-demostración) · [Swagger local](https://localhost:7247/swagger/index.html)
 

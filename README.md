@@ -2,6 +2,10 @@
 
 API ASP.NET Core .NET 10 con EF Core y MySQL.
 
+## Entrega académica
+
+El documento académico, los scripts SQL y la colección y los entornos de Postman se entregan por separado.
+
 ## Configuración requerida
 
 Defina la conexión antes de iniciar:
@@ -18,11 +22,13 @@ No utilice la cuenta `root` ni publique contraseñas o claves.
 
 ## Instalación y datos de demostración
 
-Ejecute [01_estructura.sql](database/01_estructura.sql) en una instalación MySQL 8.0 nueva. Defina las contraseñas de las cuentas ficticias y genere sus hashes con [el auxiliar local](database/README.md#instalación-y-cuentas-ficticias) y aplique [02_datos_demostracion.sql](database/02_datos_demostracion.sql) en la sesión donde definió los hashes. Configure la API con la conexión externa de esa instalación.
+Para preparar una instalación nueva de MySQL 8.0 y cargar los datos ficticios, siga las instrucciones del material SQL de la entrega. Configure la API con la conexión externa de esa instalación.
 
 ## Documentación de la API
 
-[API pública](https://controlinventario-api-gdc5c3bpazfagvfy.chilecentral-01.azurewebsites.net) · [Swagger UI](https://controlinventario-api-gdc5c3bpazfagvfy.chilecentral-01.azurewebsites.net/swagger/index.html) · [OpenAPI JSON](https://controlinventario-api-gdc5c3bpazfagvfy.chilecentral-01.azurewebsites.net/openapi/v1.json)
+URL base de la API pública `https://controlinventario-api-gdc5c3bpazfagvfy.chilecentral-01.azurewebsites.net`.
+
+[Swagger UI](https://controlinventario-api-gdc5c3bpazfagvfy.chilecentral-01.azurewebsites.net/swagger/index.html) · [OpenAPI JSON](https://controlinventario-api-gdc5c3bpazfagvfy.chilecentral-01.azurewebsites.net/openapi/v1.json)
 
 En Development, la especificación está en `/openapi/v1.json` y la interfaz Swagger UI en `/swagger/index.html`.
 En Production, ambas rutas se habilitan solo al establecer `OpenApi__Enabled=true` en la configuración externa del entorno.
@@ -32,9 +38,9 @@ sin el prefijo `Bearer`. Swagger UI agrega el encabezado de autorización. La AP
 
 ## Postman
 
-Importe la [colección](postman/ControlInventario.postman_collection.json) y los entornos de [Desarrollo](postman/Desarrollo.postman_environment.json) y [Producción](postman/Produccion.postman_environment.json). Seleccione el entorno e introduzca los valores locales de las contraseñas de demostración. En Desarrollo use el perfil `https` en `https://localhost:7247`. El entorno Producción ya apunta a la [API publicada](https://controlinventario-api-gdc5c3bpazfagvfy.chilecentral-01.azurewebsites.net).
+Importe la colección y los entornos de la entrega. Introduzca las contraseñas de demostración solo en los valores locales del entorno. Producción ya usa la URL pública indicada arriba. Para Desarrollo, inicie la API con el perfil HTTPS y abra Swagger en `https://localhost:7247/swagger/index.html`.
 
-Empiece con el login de Administrador y cree el producto temporal. Inicie sesión como Empleado para registrar entrada, salida y consultar stock. Vuelva a Administrador para historial y baja lógica, y finalice con logout. [Secuencia completa por CU](postman/README.md#secuencia-de-demostración) · [Swagger local](https://localhost:7247/swagger/index.html)
+Empiece con el login de Administrador y cree el producto temporal. Inicie sesión como Empleado para registrar entrada, salida y consultar stock. Vuelva a Administrador para historial y baja lógica, y finalice con logout.
 
 ## Movimientos e historial
 

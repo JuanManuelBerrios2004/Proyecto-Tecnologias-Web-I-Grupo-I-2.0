@@ -1,4 +1,5 @@
 using ControlInventario.Api.Filters;
+using ControlInventario.Api.OpenApi;
 using ControlInventario.Api.Security;
 using ControlInventario.Core.Entities;
 using ControlInventario.Core.Interfaces;
@@ -51,7 +52,7 @@ namespace ControlInventario.Api
             builder.Services.AddScoped<ISalidaMercaderiaService, SalidaMercaderiaService>();
 
             builder.Services.AddControllers();
-            builder.Services.AddOpenApi();
+            builder.Services.AddOpenApi(OpenApiBearer.Configurar);
             builder.Services.AddAutoMapper(typeof(ProductoProfile).Assembly);
 
             builder.Services.AddScoped<CrearProductoDtoValidator>();
@@ -66,15 +67,18 @@ namespace ControlInventario.Api
             builder.Services.AddScoped<ConsultaStockQueryDtoValidator>();
 
             var app = builder.Build();
-            if (app.Environment.IsDevelopment())
-            {
-                app.MapOpenApi();
-            }
-
             app.UseMiddleware<ExceptionHandlingMiddleware>();
             app.UseHttpsRedirection();
             app.UseAuthentication();
             app.UseAuthorization();
+
+            if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("OpenApi:Enabled"))
+            {
+                app.MapOpenApi();
+                app.UseSwaggerUI(options =>
+                    options.SwaggerEndpoint("../openapi/v1.json", "ControlInventario v1"));
+            }
+
             app.MapControllers();
             app.Run();
         }

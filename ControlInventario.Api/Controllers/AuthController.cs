@@ -26,6 +26,7 @@ namespace ControlInventario.Api.Controllers
 
         [HttpPost("login")]
         [AllowAnonymous]
+        [ProducesResponseType<ApiResponse<AuthResponseDto>>(StatusCodes.Status200OK)]
         public async Task<IActionResult> Login([FromBody] LoginDto loginDto)
         {
             await _loginValidator.ValidateAndThrowAsync(loginDto);
@@ -35,6 +36,7 @@ namespace ControlInventario.Api.Controllers
 
         [HttpPost("logout")]
         [Authorize]
+        [ProducesResponseType<ApiResponse<string>>(StatusCodes.Status200OK)]
         public async Task<IActionResult> Logout()
         {
             var jti = User.FindFirst(JwtRegisteredClaimNames.Jti)?.Value;

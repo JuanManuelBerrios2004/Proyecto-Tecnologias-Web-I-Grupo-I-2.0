@@ -16,7 +16,13 @@ $env:Jwt__ExpirationMinutes = "60"
 
 No utilice la cuenta `root` ni publique contraseñas o claves.
 
-La documentación OpenAPI está disponible en entorno Development en `/openapi/v1.json`.
+## Documentación de la API
+
+En Development, la especificación está en `/openapi/v1.json` y la interfaz Swagger UI en `/swagger/index.html`.
+En Production, ambas rutas se habilitan solo al establecer `OpenApi__Enabled=true` en la configuración externa del entorno.
+
+Para probar un endpoint protegido, inicie sesión mediante `POST /api/Auth/login` y pegue el JWT en **Authorize**
+sin el prefijo `Bearer`. Swagger UI agrega el encabezado de autorización. La API aplica los mismos roles y controles de sesión.
 
 ## Movimientos e historial
 

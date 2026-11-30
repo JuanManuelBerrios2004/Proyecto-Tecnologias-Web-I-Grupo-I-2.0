@@ -35,6 +35,7 @@ namespace ControlInventario.Api.Controllers
 
         [HttpGet]
         [Authorize(Policy = RoleNames.UsuarioAutenticadoPolicy)]
+        [ProducesResponseType<ApiResponse<IEnumerable<CategoriaDto>>>(StatusCodes.Status200OK)]
         public async Task<IActionResult> GetCategorias()
         {
             var categorias = await _categoriaService.GetCategoriasAsync();
@@ -44,6 +45,7 @@ namespace ControlInventario.Api.Controllers
 
         [HttpGet("{id:int}")]
         [Authorize(Policy = RoleNames.UsuarioAutenticadoPolicy)]
+        [ProducesResponseType<ApiResponse<CategoriaDto>>(StatusCodes.Status200OK)]
         public async Task<IActionResult> GetCategoriaById(int id)
         {
             var categoria = await _categoriaService.GetCategoriaByIdAsync(id);
@@ -53,6 +55,7 @@ namespace ControlInventario.Api.Controllers
 
         [HttpPost]
         [Authorize(Policy = RoleNames.AdministradorPolicy)]
+        [ProducesResponseType<CategoriaDto>(StatusCodes.Status201Created)]
         public async Task<IActionResult> InsertCategoria([FromBody] CrearCategoriaDto dto)
         {
             await _crearValidator.ValidateAndThrowAsync(dto);
@@ -64,6 +67,7 @@ namespace ControlInventario.Api.Controllers
 
         [HttpPut("{id:int}")]
         [Authorize(Policy = RoleNames.AdministradorPolicy)]
+        [ProducesResponseType<CategoriaDto>(StatusCodes.Status200OK)]
         public async Task<IActionResult> UpdateCategoria(int id, [FromBody] ActualizarCategoriaDto dto)
         {
             await _actualizarValidator.ValidateAndThrowAsync(dto);
@@ -74,6 +78,7 @@ namespace ControlInventario.Api.Controllers
 
         [HttpDelete("{id:int}")]
         [Authorize(Policy = RoleNames.AdministradorPolicy)]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
         public async Task<IActionResult> DeleteCategoria(int id)
         {
             await _categoriaService.DeleteCategoria(id);

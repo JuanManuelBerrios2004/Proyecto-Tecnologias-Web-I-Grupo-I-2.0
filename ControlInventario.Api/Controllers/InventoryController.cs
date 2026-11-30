@@ -31,6 +31,7 @@ namespace ControlInventario.Api.Controllers
         /// </summary>
         [HttpGet("stock")]
         [Authorize(Policy = RoleNames.ConsultaStockPolicy)]
+        [ProducesResponseType<ApiResponse<ConsultaStockResponseDto>>(StatusCodes.Status200OK)]
         public async Task<IActionResult> GetStock([FromQuery] ConsultaStockQueryDto query)
         {
             var validationResult = await _validator.ValidateAsync(query);

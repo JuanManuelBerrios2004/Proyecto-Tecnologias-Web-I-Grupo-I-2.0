@@ -32,6 +32,7 @@ namespace ControlInventario.Api.Controllers
         }
 
         [HttpGet("exit/{productoId:int}")]
+        [ProducesResponseType<ApiResponse<ProductoSalidaInfoDto>>(StatusCodes.Status200OK)]
         public async Task<IActionResult> GetProductoParaSalida(int productoId)
         {
             var producto = await _salidaService.ObtenerProductoParaSalidaAsync(productoId);
@@ -42,6 +43,7 @@ namespace ControlInventario.Api.Controllers
         }
 
         [HttpPost("exit")]
+        [ProducesResponseType<ApiResponse<MovimientoInventarioDto>>(StatusCodes.Status201Created)]
         public async Task<IActionResult> RegistrarSalida([FromBody] RegistrarSalidaDto salidaDto)
         {
             var usuarioId = UsuarioAutenticado.ObtenerId(User);
